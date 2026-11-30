@@ -46,6 +46,7 @@ also returns 400 with the reason.
 | GET | `/api/notebooks` | — | All notebooks with `sourceCount` and `lastActivity` (ms; the newest of creation, a source, a chat message, a generated item or a note) |
 | POST | `/api/notebooks/{id}/duplicate` | — | `201 { id, title }`: an independent copy titled "<title> (copy)" with sources, passages and embeddings, notes, chats, generated items and finished media under new ids. 404 for an unknown notebook; 400 when it cannot be packed (for example over 200 MB of media) |
 | POST | `/api/notebooks` | `{ title }` | The new notebook |
+| POST | `/api/notebooks/sample` | — | The sample notebook (three short sources about InfiniAIBook and a note of questions to try): `201 { id, created: true, warnings }` for a new one, `200 { id, created: false }` for the one that already exists. `warnings` says why search by meaning is off when no embedding model works (the sources are then stored for keyword search) |
 | GET | `/api/notebooks/{id}` | — | Notebook, `sources`, `artifacts` (summaries), `sessions`, `notes`, and `messages` of the latest session |
 | PATCH | `/api/notebooks/{id}` | `{ title?, narration?, liveLearn? }` | Rename, save narration defaults, or persist the boolean live Microsoft Learn chat setting (off by default; also returned in notebook detail) |
 | DELETE | `/api/notebooks/{id}` | — | Deletes it and everything in it |
