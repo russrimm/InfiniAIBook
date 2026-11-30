@@ -49,12 +49,47 @@ Finished jobs stay listed for 24 hours (at most 30 are shown).
 
 - **Open result** closes the panel and opens the item, so you can play it or see
   its settings.
+- **Retry** (failed or interrupted jobs) runs it again with the settings the item
+  saved: a whiteboard or motion video renders its saved script again, an audio
+  overview narrates its saved script again, and a video clip set makes the clips
+  that did not finish as a new set. For a training video, or an item whose
+  settings cannot be replayed from here (a clip made from a reference picture, a
+  video made before scripts could be edited), **Retry** opens the item so you
+  can start it from its own editor. The model calls that are redone are billed
+  again. While it starts the button reads **Retrying…**, and a start that fails
+  says why under the job.
 - **Cancel** (running jobs) stops the work: the button reads **Cancelling…**, then
   the job shows **Cancelled**. Work already paid for is not refunded; nothing more
   is spent.
 - **Dismiss** hides one finished job, and **Clear finished** hides them all. This
   is remembered in this browser only; a new run of the same item shows up again.
   Closing the panel never stops anything.
+
+### Finish notices
+
+When a job you were waiting on ends while you are looking at something else, a
+small notice appears at the bottom of the screen: **"Training video is ready"**
+with **Open** and **Dismiss**, or, when it failed, was cancelled or was
+interrupted, what happened (with the first sentence of the reason) and **View in
+Jobs**. It is announced politely to screen readers, never takes focus, and is
+shown once: reloading the page does not bring it back. There is no notice for a
+job whose result you have open or while the Jobs panel is open, and a job that
+ended while the page was closed is announced once when you return. At most three
+notices show at a time; the rest are in Jobs.
+
+- **Tab title.** While jobs run the notebook's tab title starts with a count
+  ("(2 running) Garden pilot — InfiniAIBook"), and a background tab shows
+  "(1 finished)" for jobs that ended out of sight, until you come back.
+- **Browser notifications** are off until you ask. Tick **Notify me when jobs
+  finish** at the bottom of the Jobs panel and the browser asks permission (this
+  is the only time it is asked). Then a job that ends while the tab is in the
+  background shows a browser notification with the format and the title only,
+  never the reason, a source or any text from it. Untick the box to stop them. If
+  the browser refuses, the box stays unticked and says how to allow notifications
+  for this site. The choice is remembered in this browser.
+- **Checking in the background.** While something runs, a background tab checks
+  every 15 seconds (instead of every 3 to 10 seconds) so the tab title and
+  notifications still report a finish. Nothing is checked while nothing runs.
 
 The list comes from the saved item plus whether this server still has the build
 running, so it is right after a reload. If the server restarted while a build was

@@ -35,6 +35,12 @@ export type JobEntry = {
   detail?: string;
   /** Why it failed or stopped, or a note about a finished result. */
   message?: string;
+  /**
+   * What Retry does for a failed or interrupted job: "again" runs it again with
+   * the settings saved on the item; "open" opens the item so it can be started
+   * from its own editor, because those settings cannot be replayed from here.
+   */
+  retry?: "again" | "open";
 };
 
 export type JobsReply = {
@@ -65,6 +71,10 @@ export type JobFields = {
   createdAt?: number | null;
   /** Video clips: one entry per clip. */
   clips?: { status?: string; progress?: number; error?: string; note?: string }[] | null;
+  /** Whether the saved script that a whiteboard or motion video is built from is still there. */
+  hasPlan?: boolean;
+  /** Video clips: the options they were made with. */
+  options?: { reference?: boolean } | null;
 };
 
 export type JobRow = { id: string; type: string; title: string; createdAt: number; fields: JobFields };
@@ -298,6 +308,27 @@ function fromClip(row: JobRow, live: boolean): JobEntry | null {
  * a row that claims to be running while nothing is, is a build a restart ended.
  */
 export function deriveJob(row: JobRow, live: boolean): JobEntry | null {
+  const entry = deriveEntry(row, live);
+  if (entry && (entry.state === "failed" || entry.state === "interrupted")) entry.retry = retryFor(row);
+  return entry;
+}
+
+/** Whether Retry can replay a job from what its item saved. Training renders are prepared in the browser, so they open the editor. */
+function retryFor(row: JobRow): "again" | "open" {
+  switch (row.type) {
+    case "video":
+    case "motion":
+      return row.fields.hasPlan ? "again" : "open";
+    case "podcast":
+      return "again";
+    case "clip":
+      return row.fields.options?.reference ? "open" : "again";
+    default:
+      return "open";
+  }
+}
+
+function deriveEntry(row: JobRow, live: boolean): JobEntry | null {
   switch (row.type) {
     case "video":
     case "motion":

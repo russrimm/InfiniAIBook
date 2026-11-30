@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { ok, fail } from "@/lib/http";
-import { endJob, isCancellation, startJob, throwIfCancelled } from "@/lib/jobs";
+import { endJob, isCancellation, isJobRunning, startJob, throwIfCancelled } from "@/lib/jobs";
 import { endRun, startRun } from "@/lib/jobslist";
 import { keepAliveJSON } from "@/lib/keepalive";
 import { audioDir, audioPath } from "@/lib/paths";
@@ -31,7 +31,9 @@ async function narrate(params: Ctx["params"]) {
   const { id } = await params;
   const current = readPodcast(id);
   if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (isNarrating(current)) {
+  // A narration a restart cut short still says "narrating" for a while; only a
+  // running one blocks starting again.
+  if (isNarrating(current) && isJobRunning(id)) {
     return NextResponse.json({ error: "This overview is already being narrated." }, { status: 409 });
   }
 
