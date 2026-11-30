@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import path from "node:path";
+import { expect, test, type APIRequestContext, type Locator } from "@playwright/test";
+import { FIXTURE, artifactId, created, notebookWithSource, openTraining } from "./support/bookends";
 
 /**
  * Optional intro and outro clips on a training video and a motion explainer, in
@@ -9,34 +9,7 @@ import path from "node:path";
  * e2e/mock-video.mjs, so nothing is billed.
  */
 
-const VIDEO = `http://127.0.0.1:${process.env.MOCK_VIDEO_PORT || 3125}`;
 test.describe.configure({ timeout: 120_000 });
-
-const FIXTURE = path.join(__dirname, "fixtures", "clip.mp4");
-
-async function notebookWithSource(request: APIRequestContext): Promise<string> {
-  await request.post(`${VIDEO}/control`, { data: { reset: true } });
-  const nb = await request.post("/api/notebooks", { data: { title: "Garden pilot bookends" } });
-  const { id } = (await nb.json()) as { id: string };
-  const src = await request.post(`/api/notebooks/${id}/sources`, {
-    data: {
-      title: "Garden notes",
-      text:
-        "The Riverside garden pilot builds 24 raised beds in April 2025. " +
-        "A drip kit costs $640 and uses about 40% less water than hand watering.",
-    },
-  });
-  expect(src.ok()).toBeTruthy();
-  return id;
-}
-
-const created = async (request: APIRequestContext) =>
-  ((await (await request.get(`${VIDEO}/state`)).json()) as { created: { prompt: string; seconds: string }[] }).created;
-
-async function artifactId(request: APIRequestContext, notebookId: string, type: string) {
-  const list = (await (await request.get(`/api/notebooks/${notebookId}`)).json()) as { artifacts: { id: string; type: string }[] };
-  return list.artifacts.find((a) => a.type === type)!.id;
-}
 
 /** Everything both editors share, driven the same way on either video. */
 async function exerciseBookends(editor: Locator, request: APIRequestContext, id: string) {
@@ -98,16 +71,6 @@ async function exerciseBookends(editor: Locator, request: APIRequestContext, id:
   // Turning one off lets the render go ahead without it, and keeps what was made for later.
   await editor.getByTestId("bookend-mode-outro").selectOption("off");
   await expect(editor.getByTestId("bookend-tile-outro")).toContainText("Off");
-}
-
-async function openTraining(page: Page, request: APIRequestContext) {
-  const notebookId = await notebookWithSource(request);
-  await page.goto(`/notebook/${notebookId}`);
-  await page.getByRole("button", { name: "Generate Training video" }).click();
-  const dialog = page.getByRole("dialog").last();
-  await expect(dialog.getByRole("tab", { name: "Design" })).toBeVisible({ timeout: 30_000 });
-  await dialog.getByRole("tab", { name: "Design" }).click();
-  return { dialog, id: await artifactId(request, notebookId, "training") };
 }
 
 test("a training video: intro by AI and outro by upload, priced first, in the final order", async ({ page, request }) => {

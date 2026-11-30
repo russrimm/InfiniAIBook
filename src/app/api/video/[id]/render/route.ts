@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
-import { endJob, isCancellation, startJob } from "@/lib/jobs";
+import { endJob, isCancellation, isJobRunning, startJob } from "@/lib/jobs";
 import { startRun } from "@/lib/jobslist";
 import { videoWorkDir } from "@/lib/paths";
 import { db } from "@/lib/db";
@@ -57,7 +57,9 @@ export async function POST(_req: Request, { params }: Ctx) {
         { status: 409 }
       );
     }
-    if (BUILDING.has(content.progress?.stage ?? "")) {
+    // Only a build that is really running blocks a new one. A row left mid-build
+    // by a restart still says "artwork", and must be startable again at once.
+    if (BUILDING.has(content.progress?.stage ?? "") && isJobRunning(id)) {
       return NextResponse.json({ error: "This video is already being built." }, { status: 409 });
     }
 

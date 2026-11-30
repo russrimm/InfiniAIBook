@@ -196,6 +196,32 @@ describe("deriveJob: other artifacts", () => {
   });
 });
 
+describe("deriveJob: what Retry does", () => {
+  const failedVideo = (fields: JobFields = {}) => row("video", { progress: { stage: "failed", done: 0, total: 3 }, ...fields });
+
+  it("replays a whiteboard or motion video that still has its script, and opens one that does not", () => {
+    expect(deriveJob(failedVideo({ hasPlan: true }), false)?.retry).toBe("again");
+    expect(deriveJob(row("motion", { hasPlan: true, progress: { stage: "artwork" } }), false)).toMatchObject({ state: "interrupted", retry: "again" });
+    expect(deriveJob(failedVideo({ hasPlan: false }), false)?.retry).toBe("open");
+    expect(deriveJob(failedVideo(), false)?.retry).toBe("open");
+  });
+
+  it("replays an audio overview, opens a training video, and replays clips unless they start from a picture", () => {
+    expect(deriveJob(row("podcast", { stage: "script", run: { startedAt: 1, outcome: "failed" } }), false)?.retry).toBe("again");
+    expect(deriveJob(row("training", { progress: { stage: "failed" } }), false)?.retry).toBe("open");
+    const clip = (options: JobFields["options"]) =>
+      row("clip", { options, progress: { stage: "failed", total: 1 }, clips: [{ status: "failed", error: "No." }] });
+    expect(deriveJob(clip({}), false)?.retry).toBe("again");
+    expect(deriveJob(clip({ reference: true }), false)?.retry).toBe("open");
+  });
+
+  it("offers Retry only for a job that failed or was interrupted", () => {
+    expect(deriveJob(row("video", { hasPlan: true, progress: { stage: "done", done: 1, total: 1 } }), false)?.retry).toBeUndefined();
+    expect(deriveJob(row("video", { hasPlan: true, progress: { stage: "cancelled", done: 0, total: 3 } }), false)?.retry).toBeUndefined();
+    expect(deriveJob(row("video", { hasPlan: true, progress: { stage: "narration", done: 1, total: 3 } }), true)?.retry).toBeUndefined();
+  });
+});
+
 describe("plainMessage", () => {
   it("keeps a plain sentence, collapses whitespace and shortens long text", () => {
     expect(plainMessage("  Quota\n exceeded.  ")).toBe("Quota exceeded.");
