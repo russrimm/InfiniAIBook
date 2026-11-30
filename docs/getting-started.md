@@ -54,6 +54,65 @@ cannot reach the server. To open it to your network, set
 Upgrading from OpenNotebook? An existing `.data/opennotebook.db` is renamed to
 `.data/infiniaibook.db` on first start; nothing else needs to change.
 
+## Check your setup
+
+```bash
+npm run doctor
+```
+
+The doctor checks that this computer can run the app and prints the exact fix
+for anything that cannot: Node.js against the required version, installed
+dependencies, `.env.local` (reported by setting name only, never a value:
+placeholders left from `.env.example`, a missing deployment, a file saved as
+UTF-16 or with a byte-order mark, a hidden `.txt` extension), the data folder
+and free disk space, whether the port is free (or already serving InfiniAIBook),
+Python with its packages and ffmpeg, the Azure sign-in (`az login`, and that a
+token for Azure OpenAI can be issued), and the **npm registry**: whether Node can
+reach it, whether every package version the lockfile pins is available there,
+and whether the lockfile still resolves from `registry.npmjs.org`.
+
+It works before `npm install` has succeeded, which is when you need it most.
+Behind a company network it tells a certificate problem
+(`NODE_EXTRA_CA_CERTS`, or `NODE_OPTIONS=--use-system-ca` on Node 22.15 or
+newer) from a blocked connection (set `https-proxy`) from a mirror that lags
+behind the public registry (a plain `npm ci` then fails; see
+[CONTRIBUTING.md](../CONTRIBUTING.md)). Options: `--quick` skips the checks that
+use the network, `--port 3100` checks the port you start on, `--json` prints
+machine-readable results. The exit code is 1 when anything needs fixing. Once the app is running,
+**Status** in the home header (see [Status](status.md)) checks the model
+connection and the optional models.
+
+## Keeping it running
+
+`npm run dev` and `npm start` stop when the process dies or the terminal closes.
+Two ways to keep a server up:
+
+```bash
+npm run dev:watch        # development server, restarted if it exits
+npm run build            # production: build once...
+npm run start:watch      # ...then serve it, restarted if it exits
+```
+
+`dev:watch` and `start:watch` run the same server as `dev` and `start` (same
+`127.0.0.1` default; anything after `--` goes to Next.js, for example
+`npm run dev:watch -- -p 3100`, or `-- -H 0.0.0.0` for the network after
+setting `INFINIAIBOOK_PASSWORD`). If the server exits on its own they start it
+again after 1, 2, 4 ... up to 30 seconds, and print why. Ctrl+C, or a clean
+exit, stops it for good. After 8 quick failures in a row they stop and point at
+`npm run doctor`, so a server that cannot start does not loop forever. While
+it restarts, an open page shows the "server is not responding" banner and
+reconnects by itself.
+
+The supervisor lasts only as long as its terminal. To keep the app up across
+sign-outs and reboots, run `npm start` under your system's service manager:
+Task Scheduler (run `npm run start:watch` at logon) on Windows, a launchd
+agent on macOS, or a systemd unit on Linux with `Restart=on-failure`,
+`WorkingDirectory` set to the project and `ExecStart=/usr/bin/npm start`.
+Docker users already have this: the compose file sets
+`restart: unless-stopped` and a health check (below).
+Production mode (`build` then `start`) starts faster, uses less memory and does
+not recompile pages, so prefer it for anything you leave running.
+
 ## Docker
 
 ```bash

@@ -244,6 +244,12 @@ Open <http://localhost:3000>. See [Getting started](docs/getting-started.md) for
 Docker and password protection, and [Configuration](docs/configuration.md) for
 providers and environment variables.
 
+Something not working? `npm run doctor` checks Node, installed packages,
+`.env.local`, the data folder, the port, Python, the Azure sign-in and the npm
+registry, and prints the fix for each problem. `npm run dev:watch` runs the dev
+server and starts it again if it stops (`npm run start:watch` does the same for
+a production build). See [Check your setup](docs/getting-started.md#check-your-setup).
+
 Useful commands: `npm run lint`, `npm test` (unit tests), `npm run test:e2e`
 (browser tests) and `npm run build`. Without credentials, `npm run check:ssrf`,
 `npm run check:motion` and `npm run check:training` verify URL-fetch safety and
