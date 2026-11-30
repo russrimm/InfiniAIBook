@@ -184,6 +184,7 @@ commentary. Only a model provider is required.
 | `MAX_ARCHIVE_FILES`, `MAX_ARCHIVE_EXPANDED_BYTES` | Most files imported from one uploaded ZIP (default 100) and the total size it may expand to (default 500 MB) |
 | `DATA_DIR` | Where the database and generated media live (default `./.data`) |
 | `SQLITE_JOURNAL_MODE` | SQLite journal mode: `WAL` (default) or `DELETE`. Use `DELETE` when `DATA_DIR` is on a network share such as Azure Files |
+| `VECTOR_CACHE_MB` | Memory for the decoded passage vectors that speed up search and chat retrieval on large libraries (default 256; `0` turns the cache off). See [How grounding works](grounding.md#vector-search-speed-and-the-vector-cache) |
 | `INFINIAIBOOK_PASSWORD` | Require a password for the UI and API (default off) |
 | `INFINIAIBOOK_API_TOKEN` | Bearer token for scripts calling the API. Once set, the password is no longer accepted as a bearer token |
 | `INFINIAIBOOK_SESSION_SECRET` | Optional extra key for signing session cookies; change it to sign every browser out |

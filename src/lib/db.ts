@@ -132,7 +132,51 @@ function init(): DatabaseSync {
     );
   `);
   migrate(db);
+  trackChunkChanges(db);
+  epoch++;
   return db;
+}
+
+/** Counts the connections opened in this process, so a cache can tell the database it was built from was swapped out (a restore). */
+let epoch = 0;
+export function dbEpoch(): number {
+  getDb();
+  return epoch;
+}
+
+/**
+ * A change counter per notebook, bumped by triggers on every insert, update and
+ * delete of a passage (and when a source's creation time or notebook changes,
+ * which decides the order passages are read in). Anything cached from the
+ * passages, such as the decoded vectors in vectorcache.ts, compares the counter
+ * to know whether it is still current, whichever code, request or process wrote
+ * the change, and a rolled-back change rolls its bump back with it.
+ * Additive and guarded: older databases gain the table and triggers on open.
+ */
+function trackChunkChanges(db: DatabaseSync) {
+  const bump = (notebook: string, when = "") =>
+    `INSERT INTO chunk_versions (notebook_id, v) SELECT ${notebook}, 1 WHERE ${when || "1"}
+       ON CONFLICT(notebook_id) DO UPDATE SET v = v + 1;`;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS chunk_versions (
+      notebook_id TEXT PRIMARY KEY,
+      v INTEGER NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS chunks_version_insert AFTER INSERT ON chunks BEGIN
+      ${bump("NEW.notebook_id")}
+    END;
+    CREATE TRIGGER IF NOT EXISTS chunks_version_update AFTER UPDATE ON chunks BEGIN
+      ${bump("NEW.notebook_id")}
+      ${bump("OLD.notebook_id", "OLD.notebook_id IS NOT NEW.notebook_id")}
+    END;
+    CREATE TRIGGER IF NOT EXISTS chunks_version_delete AFTER DELETE ON chunks BEGIN
+      ${bump("OLD.notebook_id")}
+    END;
+    CREATE TRIGGER IF NOT EXISTS sources_version_update AFTER UPDATE OF created_at, notebook_id ON sources BEGIN
+      ${bump("NEW.notebook_id")}
+      ${bump("OLD.notebook_id", "OLD.notebook_id IS NOT NEW.notebook_id")}
+    END;
+  `);
 }
 
 /**

@@ -85,3 +85,63 @@ curl -X POST localhost:3000/api/notebooks/<id>/reembed
 Databases created before this was added are migrated automatically: dimensions
 are recovered from the stored blob, and the model is inferred from the
 configured deployment, which is the only one that could have produced them.
+
+## Vector search speed and the vector cache
+
+Ranking a question needs every passage's vector. Reading them out of SQLite was
+most of the time on a large library: on a synthetic library of 30,000 passages
+(20 notebooks, 1,536 dimensions, a 236 MB database) about 80% of a vector search
+was spent copying 180 MB of vector bytes and 40 MB of text into JavaScript, for
+every question.
+
+The first search of a notebook now decodes its passages once into typed arrays
+(all vectors in one `Float32Array`, plus each vector's norm, the ids, texts and
+models) and keeps them in memory, so later questions only scan arrays. Chat
+retrieval, cross-notebook vector search and one-notebook vector search all use
+it. The ranking is unchanged: the arithmetic is the same operations in the same
+order, so scores are bit for bit what the old code computed, and passages with
+equal scores keep their old order. `tests/vectorsearch.test.ts` checks this
+against a copy of the old implementation on random libraries built to be awkward
+(many exact ties, stale models, odd dimensions, missing vectors), and
+`npm run eval` gives the same ranks with the cache on and off.
+
+- **Size.** `VECTOR_CACHE_MB`, default 256 (about a library of 30,000 passages at
+  1,536 dimensions). Least recently used notebooks are dropped to make room. A
+  search across every notebook never evicts what chat has cached, so a library
+  larger than the budget keeps its first notebooks cached and reads the rest as
+  before. A single notebook larger than the whole budget is not cached and is
+  searched the old way. `VECTOR_CACHE_MB=0` turns the cache off and restores the
+  previous behavior exactly.
+- **Staying current.** Each notebook's entry remembers a change counter that
+  database triggers keep per notebook (the `chunk_versions` table, added when the
+  database opens, nothing to run). It moves whenever a passage is inserted,
+  updated or deleted by any code or process: a source added, deleted or
+  refreshed, a passage re-embedded, a notebook imported or deleted (including the
+  deletes that cascade from a source or notebook). The next search rebuilds that
+  notebook. Renaming a source or notebook needs no rebuild, because titles are
+  read fresh for the few passages returned. A restore that swaps the database
+  file opens a new connection and drops the whole cache. Nothing is kept across a
+  restart, and the first search of each notebook after a restart reads it from
+  the database (about 40% slower than before, once).
+- **Memory.** Each process holds its own cache. `next start` and the container
+  run one server process; `next dev` may run route code in several processes,
+  each with its own copy, so lower `VECTOR_CACHE_MB` on a small machine.
+
+To measure it on your machine: `npx tsx scripts/bench-vectors.ts` builds the
+synthetic library in a throwaway folder (never your `DATA_DIR`) and prints cold
+and warm times and memory; add `--verify 10` to also compare the results with the
+old implementation, and run it with `VECTOR_CACHE_MB=0` for the old numbers.
+Measured on a Windows development machine with a fast SSD (30,000 passages,
+Node 26):
+
+| | cache off (before) | cache on, first search | cache on, later searches |
+| --- | --- | --- | --- |
+| vector search, all notebooks | 883 ms | 1,223 ms | 184 ms |
+| vector search, one notebook | 41 ms | 9 ms | 9 ms |
+| chat retrieval, one notebook | 82 ms | 9 ms | 8 ms |
+
+The cache costs about 250 MB of memory for this library. What it does not fix:
+the first search after a restart, keyword scoring (a regular expression per
+passage, about 70 ms of the 184 ms), and libraries far larger than the budget,
+which need either more memory or an index that does not read every passage
+(approximate nearest-neighbor search, not added here).

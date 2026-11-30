@@ -1,5 +1,6 @@
 import { db, blobToFloats } from "./db";
 import { embed, embedModel } from "./ai";
+import { cosineAt, notebookVectors, sumSquaresSqrt, TopK, vectorCacheBudgetBytes, type NotebookVectors } from "./vectorcache";
 
 export type Passage = {
   id: string;
@@ -149,8 +150,10 @@ export async function retrieveWithDiagnostics(
   sourceIds: string[] | undefined,
   k = 12
 ): Promise<RetrievalResult> {
-  const all = rows(notebookId, sourceIds);
-  if (!all.length) return { passages: [], mismatch: null };
+  const prepared = prepareChat(notebookId, sourceIds);
+  if (prepared === "empty") return { passages: [], mismatch: null };
+  const all = prepared ? null : rows(notebookId, sourceIds);
+  if (all && !all.length) return { passages: [], mismatch: null };
 
   // Read once: the setting can change while the query is being embedded.
   const model = embedModel();
@@ -160,8 +163,117 @@ export async function retrieveWithDiagnostics(
   } catch {
     qv = null; // fall back to keyword-only ranking
   }
+  return prepared ? rankChatCached(prepared, query, qv, model, k) : rankChatRows(all!, query, qv, model, k);
+}
 
+/** Retrieval for a query whose embedding is already known (no model call), as chat retrieval does after embedding it. */
+export function rankChat(
+  notebookId: string,
+  query: string,
+  qv: Float32Array | null,
+  model: string,
+  sourceIds: string[] | undefined,
+  k = 12
+): RetrievalResult {
+  const prepared = prepareChat(notebookId, sourceIds);
+  if (prepared === "empty") return { passages: [], mismatch: null };
+  if (prepared) return rankChatCached(prepared, query, qv, model, k);
+  const all = rows(notebookId, sourceIds);
+  if (!all.length) return { passages: [], mismatch: null };
+  return rankChatRows(all, query, qv, model, k);
+}
+
+type PreparedChat = { entry: NotebookVectors; selected: Set<string> | null; total: number };
+
+/**
+ * The notebook's passages from the vector cache, for the selected sources.
+ * "empty" when there is nothing to search (as an empty selection or an empty
+ * notebook was before); null when the cache is off or cannot hold the notebook,
+ * and the passages are read from the database as they always were.
+ */
+function prepareChat(notebookId: string, sourceIds: string[] | undefined): PreparedChat | "empty" | null {
+  if (Array.isArray(sourceIds) && sourceIds.length === 0) return "empty";
+  const got = notebookVectors(notebookId, "evict");
+  if (!got) return null;
+  const selected = sourceIds && sourceIds.length ? new Set(sourceIds) : null;
+  let total = got.entry.n;
+  if (selected) {
+    total = 0;
+    for (const s of got.entry.sourceIds) if (selected.has(s)) total++;
+  }
+  return total ? { entry: got.entry, selected, total } : "empty";
+}
+
+/** The same ranking as rankChatRows, over the cached arrays: score every passage, keep the best k, build only those. */
+function rankChatCached(p: PreparedChat, query: string, qv: Float32Array | null, model: string, k: number): RetrievalResult {
+  const { entry, selected, total } = p;
   const stale = new Set<string>();
+  let staleCount = 0;
+  const kwScore = keywordScorer(query);
+  const qSqrt = qv ? sumSquaresSqrt(qv) : 0;
+  const top = new TopK<number>(k);
+
+  for (let i = 0; i < entry.n; i++) {
+    if (selected && !selected.has(entry.sourceIds[i])) continue;
+    let sem = 0;
+    const len = entry.lengths[i];
+    if (qv && len) {
+      const stored = entry.models[i];
+      if (len === qv.length && sameModel(stored, model)) {
+        sem = cosineAt(entry, i, qv, qSqrt);
+      } else {
+        staleCount++;
+        stale.add(stored ?? `${len}-dim`);
+      }
+    }
+    const kw = kwScore(entry.texts[i]);
+    top.offer(sem * 0.85 + kw * 0.15, i, i);
+  }
+
+  reportStale(staleCount, total, stale, model);
+  const best = top.result();
+  const titles = sourceTitles(best.map((b) => entry.sourceIds[b.item]));
+  return {
+    passages: best.map(({ score, item: i }) => ({
+      id: entry.ids[i],
+      sourceId: entry.sourceIds[i],
+      sourceTitle: titles.get(entry.sourceIds[i]) ?? "",
+      idx: entry.idx[i],
+      text: entry.texts[i],
+      score,
+    })),
+    mismatch: mismatchOf(staleCount, total, stale, model),
+  };
+}
+
+function mismatchOf(staleCount: number, total: number, stale: Set<string>, model: string): EmbeddingMismatch | null {
+  return staleCount ? { staleChunks: staleCount, totalChunks: total, models: [...stale], currentModel: model } : null;
+}
+
+function reportStale(staleCount: number, total: number, stale: Set<string>, model: string) {
+  if (!staleCount) return;
+  console.warn(
+    `[retrieve] ${staleCount}/${total} chunks were embedded with ` +
+      `${[...stale].join(", ")} but the current model is ${model}. ` +
+      `Those chunks are ranked by keyword only. Re-embed to restore semantic search.`
+  );
+}
+
+/** Titles read fresh for just the sources that matter, so a rename shows at once without touching the cache. */
+function sourceTitles(ids: string[]): Map<string, string> {
+  const unique = [...new Set(ids)];
+  const out = new Map<string, string>();
+  if (!unique.length) return out;
+  const found = db
+    .prepare(`SELECT id, title FROM sources WHERE id IN (${unique.map(() => "?").join(",")})`)
+    .all(...unique) as unknown as { id: string; title: string }[];
+  for (const r of found) out.set(r.id, r.title);
+  return out;
+}
+
+function rankChatRows(all: ChunkRow[], query: string, qv: Float32Array | null, model: string, k: number): RetrievalResult {
+  const stale = new Set<string>();
+
   let staleCount = 0;
   const kwScore = keywordScorer(query);
 
@@ -381,13 +493,12 @@ export async function searchPassages(
 ): Promise<{ hits: SearchHit[]; semantic: boolean }> {
   const q = query.trim();
   if (!q) return { hits: [], semantic: false };
-  const sql = passageSearchSql(opts.mode === "vector", Boolean(opts.notebookId));
-  const params: string[] = opts.notebookId ? [opts.notebookId] : [];
-  const all = db.prepare(sql).all(...params) as unknown as (ChunkRow & {
-    notebook_id: string;
-    notebook_title: string;
-  })[];
-  if (!all.length) return { hits: [], semantic: false };
+  // Vector search reads the passages from the vector cache when it is on, so
+  // the vectors are not copied out of the database for every question.
+  const cached = opts.mode === "vector" && vectorCacheBudgetBytes() > 0;
+  if (cached && !hasSearchRows(opts)) return { hits: [], semantic: false };
+  const all = cached ? null : searchRows(opts);
+  if (all && !all.length) return { hits: [], semantic: false };
 
   let qv: Float32Array | null = null;
   const model = embedModel();
@@ -398,9 +509,133 @@ export async function searchPassages(
       qv = null;
     }
   }
+  if (all) return rankSearchRows(all, q, qv, model, opts.k ?? 20);
+  const fast = qv ? rankSearchCached(q, qv, model, opts) : null;
+  // Without a query vector the vectors are not needed at all.
+  return fast ?? rankSearchRows(searchRows({ ...opts, mode: qv ? "vector" : "text" }), q, qv, model, opts.k ?? 20);
+}
 
+type SearchRow = ChunkRow & { notebook_id: string; notebook_title: string };
+
+/** The rows `searchPassages` ranks: every passage, or one notebook's. */
+export function searchRows(opts: { mode?: "text" | "vector"; notebookId?: string }): SearchRow[] {
+  const sql = passageSearchSql(opts.mode === "vector", Boolean(opts.notebookId));
+  const params: string[] = opts.notebookId ? [opts.notebookId] : [];
+  return db.prepare(sql).all(...params) as unknown as SearchRow[];
+}
+
+/** Whether there is any passage to search, without reading one. */
+function hasSearchRows(opts: { notebookId?: string }): boolean {
+  const sql = `SELECT 1 AS found FROM chunks c JOIN sources s ON s.id = c.source_id JOIN notebooks n ON n.id = c.notebook_id${
+    opts.notebookId ? " WHERE c.notebook_id = ?" : ""
+  } LIMIT 1`;
+  return db.prepare(sql).get(...(opts.notebookId ? [opts.notebookId] : [])) !== undefined;
+}
+
+/** Cross-notebook search for a query whose embedding is already known (no model call). */
+export function rankSearch(
+  q: string,
+  qv: Float32Array | null,
+  model: string,
+  opts: { mode?: "text" | "vector"; notebookId?: string; k?: number } = {}
+): { hits: SearchHit[]; semantic: boolean } {
+  if (opts.mode === "vector" && qv && vectorCacheBudgetBytes() > 0) {
+    if (!hasSearchRows(opts)) return { hits: [], semantic: false };
+    const fast = rankSearchCached(q, qv, model, opts);
+    if (fast) return fast;
+  }
+  const all = searchRows(opts);
+  if (!all.length) return { hits: [], semantic: false };
+  return rankSearchRows(all, q, qv, model, opts.k ?? 20);
+}
+
+/**
+ * The same ranking as rankSearchRows for a query vector, over every notebook's
+ * cached arrays (or one notebook's). Ties go to the passage stored first, as a
+ * scan of the table gave. Null when a notebook is too large for the cache and
+ * the search has to be done the old way.
+ */
+function rankSearchCached(
+  q: string,
+  qv: Float32Array,
+  model: string,
+  opts: { notebookId?: string; k?: number }
+): { hits: SearchHit[]; semantic: boolean } | null {
+  const ids = opts.notebookId
+    ? [opts.notebookId]
+    : (db.prepare("SELECT id FROM notebooks ORDER BY rowid").all() as unknown as { id: string }[]).map((r) => r.id);
+  const entries: NotebookVectors[] = [];
+  for (const id of ids) {
+    // One notebook is a chat-style lookup and may push others out; a sweep of the whole library must not.
+    const got = notebookVectors(id, opts.notebookId ? "evict" : "free-only");
+    if (!got) return null;
+    if (got.entry.n) entries.push(got.entry);
+  }
+
+  const phrase = q.toLowerCase();
+  const kwScore = keywordScorer(q);
+  const qSqrt = sumSquaresSqrt(qv);
+  const top = new TopK<number>(opts.k ?? 20);
+  const SPAN = 4294967296; // a candidate is entry * SPAN + row, so no object is made per passage
+  entries.forEach((entry, e) => {
+    for (let i = 0; i < entry.n; i++) {
+      const text = entry.texts[i];
+      let kw = kwScore(text);
+      if (text.toLowerCase().includes(phrase)) kw = Math.max(kw, 1);
+      let score = kw;
+      let threshold = 0;
+      if (entry.lengths[i] === qv.length && sameModel(entry.models[i], model)) {
+        score = cosineAt(entry, i, qv, qSqrt) * 0.85 + kw * 0.15;
+        threshold = 0.2;
+      }
+      if (score > threshold) top.offer(score, entry.rowids[i], e * SPAN + i);
+    }
+  });
+
+  const best = top.result();
+  const rowOf = (c: number) => ({ entry: entries[Math.floor(c / SPAN)], i: c % SPAN });
+  const titles = sourceTitles(best.map((b) => rowOf(b.item)).map(({ entry, i }) => entry.sourceIds[i]));
+  const notebooks = notebookTitles(best.map((b) => rowOf(b.item).entry.notebookId));
+  return {
+    hits: best.map(({ score, item }): SearchHit => {
+      const { entry, i } = rowOf(item);
+      return {
+        id: entry.ids[i],
+        sourceId: entry.sourceIds[i],
+        sourceTitle: titles.get(entry.sourceIds[i]) ?? "",
+        notebookId: entry.notebookId,
+        notebookTitle: notebooks.get(entry.notebookId) ?? "",
+        idx: entry.idx[i],
+        text: entry.texts[i],
+        score,
+      };
+    }),
+    semantic: true,
+  };
+}
+
+function notebookTitles(ids: string[]): Map<string, string> {
+  const unique = [...new Set(ids)];
+  const out = new Map<string, string>();
+  if (!unique.length) return out;
+  const found = db
+    .prepare(`SELECT id, title FROM notebooks WHERE id IN (${unique.map(() => "?").join(",")})`)
+    .all(...unique) as unknown as { id: string; title: string }[];
+  for (const r of found) out.set(r.id, r.title);
+  return out;
+}
+
+
+function rankSearchRows(
+  all: SearchRow[],
+  q: string,
+  qv: Float32Array | null,
+  model: string,
+  k: number
+): { hits: SearchHit[]; semantic: boolean } {
   // Keyword mode also matches the whole phrase, so short queries that the
   // term filter drops (acronyms, names) still find something.
+
   const phrase = q.toLowerCase();
   const kwScore = keywordScorer(q);
   const scored = all
@@ -438,7 +673,7 @@ export async function searchPassages(
       score: h.score,
     }));
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  return { hits: scored.slice(0, opts.k ?? 20), semantic: !!qv };
+  return { hits: scored.slice(0, k), semantic: !!qv };
 }
 
 /** Render passages as a numbered context block the model can cite as [1], [2]... */
