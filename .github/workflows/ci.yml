@@ -150,9 +150,18 @@ jobs:
       - name: Build the Bicep templates
         run: az bicep build --file infra/main.bicep --stdout > /dev/null
 
-  e2e:
+  e2e-shards:
+    # The browser tests run on one dev server and one worker, which took about
+    # ten minutes. Each shard runs its own slice of the spec files on its own
+    # runner with its own server and temporary DATA_DIR, so the slices cannot
+    # interfere. Add a number to the matrix to add a shard.
+    name: e2e shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,15 +171,40 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: TEMPORARY failure demo
+        if: matrix.shard == 3
+        run: exit 1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Browser tests
-        run: npm run test:e2e
+      - name: Browser tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           NEXT_TELEMETRY_DISABLED: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-traces
+          name: playwright-traces-shard-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  e2e:
+    # Branch protection requires a status check named exactly "e2e", so this job
+    # keeps that name and stands for all the shards: it is green only when every
+    # shard passed. Do not rename it, and do not give a shard this name.
+    name: e2e
+    needs: e2e-shards
+    # Without this, a failed shard would leave this job skipped, and a skipped
+    # required check counts as passing.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every browser-test shard passed
+        env:
+          SHARDS: ${{ needs.e2e-shards.result }}
+        run: |
+          echo "Browser-test shards: ${SHARDS}"
+          if [ "${SHARDS}" != "success" ]; then
+            echo "::error::The browser tests did not all pass (shards: ${SHARDS}). Open the failed 'e2e shard' job for the failing test and its trace artifact."
+            exit 1
+          fi

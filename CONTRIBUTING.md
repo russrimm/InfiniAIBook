@@ -46,6 +46,13 @@ the dark and light themes at 1280 px and 390 px wide. It must report zero
 violations: fix the markup instead of disabling a rule, and add a step for any new
 screen or dialog.
 
+CI runs the browser tests as four parallel shards (`e2e shard 1/4` to `4/4`),
+each on its own runner, and a final job named `e2e` that is green only when every
+shard passed. `e2e` is the name branch protection requires, so keep that name on
+the aggregate job and do not give it to a shard. To reproduce one shard locally,
+run `npm run test:e2e -- --shard=2/4`; a failed shard uploads its Playwright
+traces as `playwright-traces-shard-N`.
+
 New pull requests start from a [template](.github/pull_request_template.md)
 with these checks and the guidelines below as a checklist.
 
