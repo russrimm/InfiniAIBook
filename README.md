@@ -57,8 +57,9 @@ checks the model connection and shows what is missing. For a production build,
 run `npm run build` and `npm start`; `npm run dev:watch` and `npm run start:watch`
 restart the server if it exits.
 
-With Docker: `docker compose up -d --build` (set `.env.local` first; add
-`--build-arg WITH_PYTHON=true` to the build for the video renderers). Details,
+With Docker: `docker compose up -d --build` (set `.env.local` first; for the
+video renderers run `docker compose build --build-arg WITH_PYTHON=true` before
+`docker compose up -d`). Details,
 password protection and reaching it from other devices are in
 [Getting started](docs/getting-started.md); every setting is in
 [Configuration](docs/configuration.md).
