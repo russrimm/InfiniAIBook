@@ -3,6 +3,7 @@ export const SHORTCUTS: { keys: string[]; does: string; where: string }[] = [
   { keys: ["?"], does: "Show this list", where: "Anywhere in a notebook" },
   { keys: ["/"], does: "Jump to the question box", where: "Anywhere in a notebook" },
   { keys: ["Ctrl", "K"], does: "Open the command palette (Cmd+K on a Mac)", where: "Anywhere in a notebook" },
+  { keys: ["J"], does: "Show jobs: what is running and what finished", where: "Anywhere in a notebook" },
   { keys: ["↑"], does: "Move to the previous result", where: "Command palette" },
   { keys: ["↓"], does: "Move to the next result", where: "Command palette" },
   { keys: ["Enter"], does: "Run the chosen command", where: "Command palette" },
@@ -19,7 +20,7 @@ export const SHORTCUTS: { keys: string[]; does: string; where: string }[] = [
   { keys: ["↓"], does: "Move to the next menu item", where: "More actions menu" },
 ];
 
-export type Shortcut = "help" | "focus-chat";
+export type Shortcut = "help" | "focus-chat" | "jobs";
 
 /** True while the user is typing, so a plain key is text rather than a shortcut. */
 export function isTypingTarget(target: EventTarget | null): boolean {
@@ -48,5 +49,6 @@ export function shortcutFor(e: {
   if (isTypingTarget(e.target ?? null)) return null;
   if (e.key === "?") return "help";
   if (e.key === "/") return "focus-chat";
+  if (e.key === "j" || e.key === "J") return "jobs";
   return null;
 }

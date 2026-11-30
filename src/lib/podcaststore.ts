@@ -1,5 +1,7 @@
 import { db } from "./db";
+import { endRun } from "./jobslist";
 import { scriptOf, type PodcastScript, type ScriptTurn } from "./podcastscript";
+import type { RunRecord } from "./types";
 import type { SpeakerId } from "./voices";
 
 export { scriptOf };
@@ -15,6 +17,7 @@ export type StoredPodcast = Record<string, unknown> & {
   stage?: string;
   narratingAt?: number;
   note?: string;
+  run?: RunRecord;
   script?: PodcastScript;
   turns?: (ScriptTurn & { at?: number })[];
   chapters?: { title: string; at: number }[];
@@ -58,6 +61,7 @@ export function reconcileStalledPodcast(id: string): boolean {
     ...c,
     stage: c.audioUrl ? "done" : "script",
     narratingAt: undefined,
+    run: endRun(c.run, "interrupted"),
     note: "Narration stopped before it finished — usually because the server restarted. Narrate again to retry.",
   });
   return true;

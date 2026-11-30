@@ -12,6 +12,7 @@ import NarrationOptions from "@/components/NarrationOptions";
 import StudioCard, { StudioBlockedReason } from "@/components/StudioCard";
 import StudioGroup from "@/components/StudioGroup";
 import VideoClipCard from "@/components/VideoClipCard";
+import JobsButton from "@/components/JobsButton";
 import { SearchIcon } from "@/components/icons";
 import GenerationModal, { type GenerationJob } from "@/components/GenerationModal";
 import VoicePicker from "@/components/VoicePicker";
@@ -119,6 +120,8 @@ export default function StudioPanel({
   onSaveNarration,
   onDiscuss,
   onShowSources,
+  jobsRunning = 0,
+  onShowJobs,
 }: {
   notebookId: string;
   hasSources: boolean;
@@ -137,6 +140,10 @@ export default function StudioPanel({
   onDiscuss?: (focus: string) => void;
   /** Take the user to the Sources panel when nothing can be generated yet. */
   onShowSources?: () => void;
+  /** How many long builds are running, for the Jobs button. */
+  jobsRunning?: number;
+  /** Open the Jobs panel. */
+  onShowJobs?: () => void;
 }) {
   const [view, setView] = useState<"create" | "library">("create");
   const library = useLibraryControls(artifacts);
@@ -597,26 +604,29 @@ export default function StudioPanel({
         <h2 id="studio-heading" className="sr-only">
           Studio
         </h2>
-        <div
-          role="group"
-          aria-label="Studio view"
-          className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-well p-1"
-        >
-          {(["create", "library"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
-                view === v
-                  ? "bg-hover text-[var(--fg)]"
-                  : "text-[var(--muted)] hover:bg-hover hover:text-[var(--fg)]"
-              }`}
-            >
-              {v === "create" ? "Create" : `Library (${artifacts.length})`}
-            </button>
-          ))}
+        <div className="mt-2 flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Studio view"
+            className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-well p-1"
+          >
+            {(["create", "library"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                  view === v
+                    ? "bg-hover text-[var(--fg)]"
+                    : "text-[var(--muted)] hover:bg-hover hover:text-[var(--fg)]"
+                }`}
+              >
+                {v === "create" ? "Create" : `Library (${artifacts.length})`}
+              </button>
+            ))}
+          </div>
+          {onShowJobs && <JobsButton variant="studio" running={jobsRunning} onClick={onShowJobs} />}
         </div>
         <p className="mt-1 text-[11px] text-[var(--muted)]">
           {view === "create"
