@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { endJob, isCancellation, startJob } from "@/lib/jobs";
+import { startRun } from "@/lib/jobslist";
 import { videoWorkDir } from "@/lib/paths";
 import { db } from "@/lib/db";
 import { ok, fail } from "@/lib/http";
@@ -78,6 +79,7 @@ export async function POST(_req: Request, { params }: Ctx) {
     setProgress(id, {
       progress: { stage: "artwork", done: 0, total },
       editedSinceRender: false,
+      run: startRun(),
     });
 
     const signal = startJob(id);

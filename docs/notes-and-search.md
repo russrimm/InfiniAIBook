@@ -45,7 +45,8 @@ changes; browsers without it select the current match instead.
 while you are typing in a field. Type a few words; every word must match. It lists:
 
 - **Actions:** ask a question, find in this chat, add or choose sources, go to Studio or
-  Notes, search all notebooks, export, choose the model, switch theme, screen helper, help.
+  Notes, show jobs, search all notebooks, export, choose the model, switch theme, screen
+  helper, help.
 - **Studio:** every format by name; choosing one opens the Studio and puts focus on its
   **Generate** button. It never starts a generation by itself.
 - **Sources:** each source in the notebook; choosing one opens it in the reader.

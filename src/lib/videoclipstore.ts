@@ -8,6 +8,7 @@ import { clipCents, estimateClipCost, type ClipRequest, type VideoProvider } fro
 import { clipLimits, runClip } from "./videoclipjob";
 import { VideoClipError } from "./videoclip";
 import { currentVideoProvider } from "./videoproviders";
+import { endRun, startRun } from "./jobslist";
 
 /**
  * Studio "Video clip" artifacts.
@@ -90,6 +91,7 @@ export function startClipRun(args: StartClipRun) {
     progress: summarize(clips, false),
     estimate: { usd: cost.totalUsd, seconds: cost.secondsTotal, priceNote: caps.priceNote },
     createdAt: now,
+    run: startRun(now),
     sourceIds: [...new Set(args.sourceIds)],
     citations: args.citations,
   };
@@ -200,6 +202,8 @@ async function work(
     clearTimeout(timer);
     runs.delete(id);
     content.progress = summarize(content.clips, abort.signal.aborted);
+    const stage = content.progress.stage;
+    content.run = endRun(content.run, stage === "done" || stage === "partial" ? "done" : stage === "cancelled" ? "cancelled" : "failed");
     save(id, content);
   }
 }
@@ -238,6 +242,7 @@ export function reconcileStalledClip(id: string) {
     }
   }
   content.progress = summarize(content.clips, false);
+  content.run = endRun(content.run, "interrupted");
   save(id, content);
 }
 

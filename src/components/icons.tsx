@@ -102,3 +102,10 @@ export const AutoThemeIcon = (p: P) => (
     <path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" />
   </Icon>
 );
+
+export const JobsIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 7h10M4 12h7M4 17h10" />
+    <path d="m15.5 14.5 2 2 4-4.5" />
+  </Icon>
+);

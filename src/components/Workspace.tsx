@@ -16,6 +16,7 @@ import {
   BackIcon,
   DownloadIcon,
   HelpIcon,
+  JobsIcon,
   ModelIcon,
   MoonIcon,
   ScreenIcon,
@@ -34,6 +35,10 @@ import TransformationsModal from "./TransformationsModal";
 import LibraryModal from "./LibraryModal";
 import AboutModal from "./AboutModal";
 import ShortcutsModal from "./ShortcutsModal";
+import JobsPanel from "./JobsPanel";
+import JobsButton from "./JobsButton";
+import { useJobs } from "./useJobs";
+import type { JobEntry } from "@/lib/jobslist";
 import { SHORTCUTS, shortcutFor } from "@/lib/shortcuts";
 import DiscussionModal from "./DiscussionModal";
 import ScreenHelperModal from "./ScreenHelperModal";
@@ -87,6 +92,13 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
+  const jobs = useJobs(notebookId);
+  const refreshJobs = jobs.refresh;
+  // Opening the panel always shows the current list, not the last one fetched.
+  useEffect(() => {
+    if (jobsOpen) refreshJobs();
+  }, [jobsOpen, refreshJobs]);
   const router = useRouter();
   const [helperOpen, setHelperOpen] = useState(false);
   /** Open live discussion, with the focus it started from. */
@@ -165,8 +177,11 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
       for (const id of fresh) next.add(id);
       return next;
     });
+    // Whatever made the notebook reload (a build started, an artifact arrived)
+    // may have changed a job too.
+    refreshJobs();
     return d;
-  }, [notebookId]);
+  }, [notebookId, refreshJobs]);
 
   useEffect(() => {
     void load();
@@ -246,6 +261,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
         aboutOpen ||
         shortcutsOpen ||
         paletteOpen ||
+        jobsOpen ||
         showUpdates ||
         openNoteId ||
         managingTransformations ||
@@ -262,6 +278,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
     aboutOpen,
     shortcutsOpen,
     paletteOpen,
+    jobsOpen,
     showUpdates,
     openNoteId,
     managingTransformations,
@@ -310,6 +327,10 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
       e.preventDefault();
       if (action === "help") {
         setShortcutsOpen(true);
+        return;
+      }
+      if (action === "jobs") {
+        setJobsOpen(true);
         return;
       }
       const find = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Question"]');
@@ -531,6 +552,13 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
       setOpeningId(null);
     }
   };
+
+  /** Open a job's artifact from the Jobs panel, which closes first so the result is not queued behind it. */
+  const openFromJob = (job: JobEntry) => {
+    setJobsOpen(false);
+    occupied.current = false;
+    void openFromList({ id: job.id, type: job.kind, title: job.title, createdAt: job.startedAt });
+  };
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -607,6 +635,14 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
       onSelect: () => setHelperOpen(true),
     },
     {
+      key: "jobs",
+      label: "Jobs",
+      detail: jobs.running ? `${jobs.running} running` : "What is running and what finished",
+      icon: <JobsIcon />,
+      onSelect: () => setJobsOpen(true),
+      testId: "jobs-menu-item",
+    },
+    {
       key: "models",
       label: "Models",
       detail: model ? `Chat: ${model}` : undefined,
@@ -679,6 +715,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
         { id: "choose-sources", group: "Actions", label: "Choose sources", detail: "Tick the sources Chat and Studio use", keywords: "select", run: chooseSources },
         { id: "studio", group: "Actions", label: "Go to Studio", detail: "Create reports, audio, video and more", run: () => { setRight("studio"); setTab("studio"); } },
         { id: "notes", group: "Actions", label: "Go to Notes", run: () => { setRight("notes"); setTab("notes"); } },
+        { id: "jobs", group: "Actions", label: "Show jobs", detail: jobs.running ? `${jobs.running} running` : "What is running and what finished", keys: "J", keywords: "running progress background render video audio clip cancel retry finished failed", run: () => setJobsOpen(true) },
         { id: "search", group: "Actions", label: "Search all notebooks", keywords: "find", run: () => router.push(`/search?notebookId=${notebookId}`) },
         { id: "home", group: "Actions", label: "Back to all notebooks", keywords: "home list", run: () => router.push("/") },
         { id: "export", group: "Actions", label: "Export this notebook", detail: "Download as a zip", keywords: "download backup", run: () => void exportNotebook() },
@@ -764,6 +801,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
             : `Using ${selectedIds.length} of ${sources.length} source${sources.length === 1 ? "" : "s"}${data.notebook.liveLearn ? " + live Learn" : ""}`}
         </span>
         <div className="flex shrink-0 items-center gap-1 md:hidden">
+          {jobs.running > 0 && <JobsButton variant="mobile" running={jobs.running} onClick={() => setJobsOpen(true)} />}
           <button
             ref={mobileAddButton}
             type="button"
@@ -797,6 +835,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
           >
             Add sources
           </button>
+          <JobsButton variant="header" running={jobs.running} onClick={() => setJobsOpen(true)} />
           <Link
             href={`/search?notebookId=${notebookId}`}
             className="btn shrink-0 !px-2.5 !py-1 !text-[11px]"
@@ -1060,6 +1099,8 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
               }}
               onDiscuss={(focus) => setDiscussing({ focus })}
               onShowSources={sources.length > 0 ? chooseSources : showSources}
+              jobsRunning={jobs.running}
+              onShowJobs={() => setJobsOpen(true)}
             />
           </div>
           <div
@@ -1110,6 +1151,8 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
               // A preparation request can finish after its editor was closed.
               // Refresh only the same still-open artifact; never reopen it.
               setOpenArtifact((current) => current?.id === updated.id ? updated : current);
+              // The open card polls its own build; the Jobs list follows it.
+              refreshJobs();
             } catch {
               // Polled in the background; a dropped request is not an error
               // worth showing, and the next tick will pick it up.
@@ -1201,6 +1244,19 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
         />
       )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {jobsOpen && (
+        <JobsPanel
+          jobs={jobs.visible}
+          loaded={jobs.loaded}
+          now={jobs.now}
+          cancelling={jobs.cancelling}
+          cancelErrors={jobs.cancelErrors}
+          onClose={() => setJobsOpen(false)}
+          onOpen={openFromJob}
+          onCancel={(job) => void jobs.cancel(job)}
+          onDismiss={jobs.dismiss}
+        />
+      )}
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
       {helperOpen && (
         <ScreenHelperModal

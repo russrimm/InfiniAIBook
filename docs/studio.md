@@ -27,6 +27,44 @@ With two or more items, **Sort** orders the Library by **Newest first** (the def
 numbers as numbers ("Quiz 2" before "Quiz 10"), and items that tie keep the newest
 first. The browser remembers your choice.
 
+### Jobs: what is running and what finished
+
+Long builds (narrating an audio overview, rendering a whiteboard video, motion
+explainer or training video, and making video clips) keep going when you close
+their window, switch panel or reload. The **Jobs** panel lists them in one place,
+whichever screen started them. Open it with:
+
+- the **Jobs** button in the Studio header, or in the notebook header on a wide
+  screen (a count shows how many are running);
+- **More ▸ Jobs** on a narrow screen, where a small spinner with the count also
+  appears in the header while something runs;
+- **Ctrl+K** (Cmd+K on a Mac), then **Show jobs**;
+- the **J** key, when you are not typing in a field and no dialog is open.
+
+Each job shows its format, title, **state** (Running, Done, Failed, Cancelled or
+Interrupted), when it started and how long it has run, a progress bar and the
+step it is on ("Drawing the scenes (3 of 8)"), and, when it did not finish, a
+plain-language reason. Running jobs come first, then the most recently finished.
+Finished jobs stay listed for 24 hours (at most 30 are shown).
+
+- **Open result** closes the panel and opens the item, so you can play it or see
+  its settings.
+- **Cancel** (running jobs) stops the work: the button reads **Cancelling…**, then
+  the job shows **Cancelled**. Work already paid for is not refunded; nothing more
+  is spent.
+- **Dismiss** hides one finished job, and **Clear finished** hides them all. This
+  is remembered in this browser only; a new run of the same item shows up again.
+  Closing the panel never stops anything.
+
+The list comes from the saved item plus whether this server still has the build
+running, so it is right after a reload. If the server restarted while a build was
+running, that build is gone and the job shows **Interrupted** with what to do
+next (open the item and start it again). A training video is the exception: it is
+rendered at Azure, so after a restart the app picks it up again and it keeps
+showing **Running**. Quick formats (reports, quizzes, infographics and the like)
+show their status in the **Generation status** window instead, and appear in the
+Library when done.
+
 ### Regenerate with changes
 
 Open a report, briefing, study guide, FAQ, quiz, flashcard set, mind map, timeline,

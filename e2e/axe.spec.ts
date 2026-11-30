@@ -53,6 +53,24 @@ const COMBOS = [
   { scheme: "light", width: 390, height: 844 },
 ] as const;
 
+const VIDEO = `http://127.0.0.1:${process.env.MOCK_VIDEO_PORT || 3125}`;
+
+/** One finished, one refused and one still-running video clip, so the Jobs panel shows every look. Returns the running one. */
+async function seedJobs(page: Page, notebookId: string): Promise<string> {
+  await page.request.post(`${VIDEO}/control`, { data: { reset: true } });
+  const saved = (await (await page.request.get(`/api/notebooks/${notebookId}`)).json()) as { sources: { id: string }[] };
+  const start = async (prompt: string, title: string) => {
+    const res = await page.request.post("/api/videoclip", {
+      data: { notebookId, sourceIds: [saved.sources[0].id], prompts: [prompt], duration: 4, title },
+    });
+    expect(res.ok()).toBeTruthy();
+    return ((await res.json()) as { id: string }).id;
+  };
+  await start("A calm shot of tomato seedlings in a greenhouse.", "Greenhouse shot");
+  await start("BLOCKME a famous person waving in a garden.", "Refused shot");
+  return start("SLOWJOB a long slow pan across the vegetable beds.", "Evening pan");
+}
+
 for (const { scheme, width, height } of COMBOS) {
   test(`axe finds no violations: ${scheme} theme at ${width}px`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -117,6 +135,20 @@ for (const { scheme, width, height } of COMBOS) {
     await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option").first()).toBeVisible();
     await check("command palette");
     await page.keyboard.press("Escape");
+
+    // Jobs: a finished, a failed and a running job, each in the look it has
+    const running = await seedJobs(page, id);
+    await page.reload();
+    await expect(page.getByRole("banner")).toBeVisible();
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("j");
+    const jobs = page.getByRole("dialog", { name: "Jobs", exact: true });
+    await expect(jobs.locator('[data-job-state="done"]')).toHaveCount(1, { timeout: 30_000 });
+    await expect(jobs.locator('[data-job-state="failed"]')).toHaveCount(1);
+    await expect(jobs.locator('[data-job-state="running"]')).toHaveCount(1);
+    await check("jobs panel");
+    await page.keyboard.press("Escape");
+    await page.request.post(`/api/videoclip/${running}/cancel`);
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

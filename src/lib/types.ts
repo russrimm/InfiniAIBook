@@ -29,6 +29,18 @@ export type VideoExtras = {
   bookendsApplied?: BookendSlot[];
 };
 
+/**
+ * When a long build ran and how it ended, kept on the artifact so the Jobs
+ * list survives a reload or a restart. Written by the builds; absent on
+ * artifacts made before the list existed.
+ */
+export type RunRecord = {
+  startedAt: number;
+  endedAt?: number;
+  /** "interrupted" means the server stopped while it was running. */
+  outcome?: "done" | "failed" | "cancelled" | "interrupted";
+};
+
 export type ArtifactType =
   | "report"
   | "briefing"
@@ -237,6 +249,7 @@ export type PodcastContent = SpokenExtras & {
   editedSinceNarration?: boolean;
   /** Last narration problem, shown above the editor. */
   note?: string;
+  run?: RunRecord;
 };
 
 export type VideoContent = SpokenExtras & VideoExtras & {
@@ -260,6 +273,7 @@ export type VideoContent = SpokenExtras & VideoExtras & {
   progress?: { stage: string; done: number; total: number; note?: string };
   /** Set when the script changed after the last render. */
   editedSinceRender?: boolean;
+  run?: RunRecord;
 };
 
 export type TrainingStage =
@@ -336,6 +350,7 @@ export type TrainingContent = SpokenExtras & VideoExtras & SourceProvenance & {
   renderedAt?: number;
   /** Set when the transcript changed after the last render. */
   editedSinceRender?: boolean;
+  run?: RunRecord;
 };
 
 /** How far a clip run has got. "partial" means some clips failed and some were kept. */
@@ -373,6 +388,7 @@ export type ClipContent = {
   estimate: { usd: number; seconds: number; priceNote: string };
   createdAt?: number;
   note?: string;
+  run?: RunRecord;
 };
 
 export type ArtifactContent =

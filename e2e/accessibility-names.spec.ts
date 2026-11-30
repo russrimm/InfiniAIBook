@@ -45,6 +45,7 @@ test("the unnamed-control check catches an emoji-only button and a bare image", 
 
 test("every visible control on the main screens has an accessible name", async ({ page }) => {
   test.setTimeout(180_000);
+  const VIDEO = `http://127.0.0.1:${process.env.MOCK_VIDEO_PORT || 3125}`;
   const created = await page.request.post("/api/notebooks", { data: { title: "Accessible names" } });
   const { id } = (await created.json()) as { id: string };
   for (const title of ["Leaf pigments", "Soil chemistry"]) {
@@ -98,6 +99,21 @@ test("every visible control on the main screens has an accessible name", async (
   const viewer = page.getByRole("dialog").filter({ has: page.locator("[data-infographic-style]") });
   await expect(viewer).toBeVisible();
   await check("infographic viewer");
+  await page.keyboard.press("Escape");
+
+  // The Jobs panel, with a finished and a refused clip in it
+  await page.request.post(`${VIDEO}/control`, { data: { reset: true } });
+  for (const [prompt, title] of [
+    ["A calm shot of tomato seedlings in a greenhouse.", "Greenhouse shot"],
+    ["BLOCKME a famous person waving in a garden.", "Refused shot"],
+  ]) {
+    await page.request.post("/api/videoclip", { data: { notebookId: id, sourceIds, prompts: [prompt], duration: 4, title } });
+  }
+  await page.getByRole("banner").getByRole("button", { name: /^Jobs/ }).click();
+  const jobs = page.getByRole("dialog", { name: "Jobs", exact: true });
+  await expect(jobs.locator('[data-job-state="done"]')).toHaveCount(1, { timeout: 30_000 });
+  await expect(jobs.locator('[data-job-state="failed"]')).toHaveCount(1);
+  await check("jobs panel");
 
   expect(problems).toEqual({});
 });

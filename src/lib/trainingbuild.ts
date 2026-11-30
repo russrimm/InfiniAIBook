@@ -44,6 +44,7 @@ import { applyBookends, assertBookendsReady } from "./bookendbuild";
 import { normalizeBookends, shiftCaptions } from "./bookends";
 import { runPythonRenderer } from "./python";
 import { JobCancelledError, isCancellation } from "./jobs";
+import { endRun, startRun } from "./jobslist";
 import {
   chooseRenderer,
   clipsHaveAlpha,
@@ -147,6 +148,7 @@ export function cancelTrainingRender(id: string): boolean {
     k.status === "submitted" || k.status === "rendering" ? { hash: k.hash, status: "pending" as const } : k,
   );
   writeTraining(id, {
+    run: endRun(c.run, "cancelled"),
     progress: {
       stage: c.videoUrl ? "done" : "transcript",
       synthesisId: undefined,
@@ -198,9 +200,17 @@ export const readTraining = (id: string) => read(id);
 export function writeTraining(id: string, patch: Partial<TrainingContent>) {
   const current = read(id);
   if (!current) return;
+  const stage = patch.progress?.stage;
+  // A render that reaches a final stage records when and how it ended, which
+  // is what the Jobs list reads. Callers that end a run some other way (a
+  // cancel, a refused submission) pass their own record.
+  const run =
+    patch.run ??
+    (stage === "done" || stage === "failed" ? endRun(current.run, stage) : current.run);
   const next = {
     ...current,
     ...patch,
+    ...(run ? { run } : {}),
     progress: { ...current.progress, ...(patch.progress ?? {}) },
     heartbeatAt: Date.now(),
   };
@@ -271,6 +281,7 @@ export async function startTrainingRender(id: string): Promise<void> {
   const previous = c.progress?.synthesisId;
   const synthesisId = synthesisIdFor(id);
   writeTraining(id, {
+    run: startRun(),
     progress: {
       stage: "submitting",
       synthesisId,
@@ -303,6 +314,7 @@ export async function startTrainingRender(id: string): Promise<void> {
     // Deleted while waiting: there is nothing left to record the failure on.
     if (read(id) && !controller.signal.aborted)
       writeTraining(id, {
+        run: endRun(read(id)?.run, "failed"),
         progress: {
           stage: c.videoUrl ? "done" : "transcript",
           synthesisId: previous,
@@ -475,6 +487,7 @@ export function resumeStalledTraining(id: string): void {
   if (c.progress.stage === "submitting" || !c.progress.synthesisId) {
     // Died between deciding to submit and Azure accepting — nothing to resume.
     writeTraining(id, {
+      run: endRun(c.run, "interrupted"),
       progress: {
         stage: c.videoUrl ? "done" : "transcript",
         note: "The render was interrupted before Azure accepted it. Render again to retry.",
@@ -563,6 +576,7 @@ function startComposedRender(id: string, c: TrainingContent): void {
   // Fail now, not from the background watcher, so the editor can say why.
   if (!fresh && !avatarConfigured()) throw avatarNotConfigured();
   writeTraining(id, {
+    run: startRun(),
     progress: {
       stage: fresh ? "composing" : "submitting",
       clips,
