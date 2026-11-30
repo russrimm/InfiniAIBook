@@ -88,11 +88,16 @@ test("a broad Learn query lists many pages with filter, grouping, load more and 
   await expect(dialog.getByText("15 selected")).toBeVisible();
   await dialog.getByRole("button", { name: "Add 15 sources" }).click();
   await expect(dialog).toBeHidden();
-  await expect.poll(() => imported.length).toBe(15);
+  // Count the finished imports, not the ones started: a route callback still waiting on its request when the test ends fails the next test.
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api/notebooks/${id}`)).json()) as { sources: unknown[] }).sources.length)
+    .toBe(15);
+  expect(imported).toHaveLength(15);
   expect(new Set(imported).size).toBe(15);
   for (let n = 41; n <= 50; n++) {
     expect(imported).toContain(`https://learn.microsoft.com/microsoft-copilot-studio/page-${n}`);
   }
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("live-only chat is opt-in, persists and opens snapshot citations on mobile", async ({ page }) => {
