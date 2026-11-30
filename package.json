@@ -18,9 +18,12 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "dev:lan": "next dev -H 0.0.0.0",
+    "dev:watch": "node scripts/supervise.mjs dev",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "start:lan": "next start -H 0.0.0.0",
+    "start:watch": "node scripts/supervise.mjs start",
+    "doctor": "node scripts/doctor.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

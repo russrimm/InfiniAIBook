@@ -446,7 +446,7 @@ Then start it with `npm run dev`.
 
 ## Troubleshooting
 
-Open **Status** in the home page header first: it checks the model connection, the optional models, Python and ffmpeg and your disk, and says how to fix each problem (see [Status](status.md)).
+First run `npm run doctor`: it checks Node, installed packages, `.env.local`, the data folder, the port, Python, the Azure sign-in and the npm registry, and prints the fix for each problem (see [Check your setup](getting-started.md#check-your-setup)). Once the app is running, open **Status** in the home page header.
 
 | What you see | What to do |
 |---|---|
