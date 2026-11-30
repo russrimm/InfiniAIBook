@@ -59,6 +59,10 @@ mind before running it anywhere other than your own machine:
   The one unauthenticated exception is `GET`/`HEAD /api/health`, which skips the
   host and password checks so container probes and the deploy smoke test work. It
   returns only `ok` or `unavailable`, with no version, path or error text.
+  `GET /api/status` (the Status page) does show the data-folder path, the model
+  service's host name and recent error text, so it sits behind the same host and
+  sign-in checks as every other route; it never includes a key, token or
+  password, and recent error text has keys and bearer tokens masked.
 - **The Azure template refuses weak secrets and protects the vault.**
   `infra/main.bicep` rejects an `appPassword` under 12 characters or a
   `sessionSecret` under 32 before anything is created, both parameters are

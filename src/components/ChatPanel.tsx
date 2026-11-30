@@ -8,6 +8,7 @@ import { useCitationHandler } from "./CitationContext";
 import { useConfirm } from "./ConfirmDialog";
 import { useDeferredDelete } from "./UndoToast";
 import { UNCITED_LABEL } from "@/lib/citations";
+import { isServerUnreachable } from "@/lib/serverstatus";
 import { STOPPED_MARK, exportFilename, messageToMarkdown } from "@/lib/chatmarkdown";
 import type { ChatSession, Citation, Message, Source } from "@/lib/types";
 
@@ -351,7 +352,8 @@ export default function ChatPanel({
       return;
     }
     // A half-typed draft survives starters, suggestions and redoing a turn.
-    if (text === input) setInput("");
+    const fromInput = text === input;
+    if (fromInput) setInput("");
     setError(null);
     setNotice(null);
     setDraft("");
@@ -503,6 +505,11 @@ export default function ChatPanel({
       } else {
         // A refused edit changed nothing on the server, so put the chat back.
         if (turn?.mode === "edit" && !accepted) setMessages(before);
+        // A question the server never took goes back into the box, to send again without retyping.
+        if (isServerUnreachable(e) && !accepted && !turn) {
+          setMessages(before);
+          if (fromInput) setInput((current) => current || q);
+        }
         setError(e instanceof Error ? e.message : "Something went wrong");
       }
       setDraft("");

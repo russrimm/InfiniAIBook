@@ -129,7 +129,7 @@ export function envEmbedModel(): string {
  * embeddings endpoint. Calling one anyway fails with an opaque 404, so say
  * what to configure instead. Retrieval still works by keyword meanwhile.
  */
-function embeddingUnavailableReason(): string | null {
+export function embeddingUnavailableReason(): string | null {
   if (PROVIDER !== "openai" || embedEndpoint.baseURL) return null;
   if (!main.preset || main.preset.local || main.preset.embedModel) return null;
   if (process.env.AI_EMBEDDING_MODEL?.trim() || getSetting(SETTING_EMBED_MODEL)) return null;
@@ -324,6 +324,15 @@ export class MissingConfigError extends Error {}
  */
 export function providerConfigured(): boolean {
   return PROVIDER === "openai" || Boolean(endpoint);
+}
+
+/** Where model calls go, as a host name only: enough to see which service is in use, never a key or a path. */
+export function providerHost(): string | null {
+  try {
+    return new URL((PROVIDER === "azure" ? endpoint : baseURL) ?? "").host || null;
+  } catch {
+    return null;
+  }
 }
 
 let client: OpenAI | AzureOpenAI | null = null;

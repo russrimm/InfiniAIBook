@@ -683,6 +683,7 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
         { id: "home", group: "Actions", label: "Back to all notebooks", keywords: "home list", run: () => router.push("/") },
         { id: "export", group: "Actions", label: "Export this notebook", detail: "Download as a zip", keywords: "download backup", run: () => void exportNotebook() },
         { id: "models", group: "Actions", label: "Choose the chat model", detail: model ? `Now: ${model}` : undefined, keywords: "provider", run: () => setPickingModel(true) },
+        { id: "status", group: "Actions", label: "Check setup and status", detail: "Models, tools, disk space and fixes", keywords: "diagnostics health problem ffmpeg python", run: () => router.push("/status") },
         { id: "theme", group: "Actions", label: `Switch theme (now ${theme.label})`, keywords: "dark light appearance", run: theme.cycle },
         { id: "helper", group: "Actions", label: "Screen helper", detail: "Get coached through an app", run: () => setHelperOpen(true) },
         { id: "help", group: "Actions", label: "Help and about", keywords: "documentation", run: () => setAboutOpen(true) },
@@ -855,6 +856,13 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
             onClick={() => setPickingModel(true)}
           >
             Show me how to set one up
+          </button>
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-white"
+            onClick={() => router.push("/status")}
+          >
+            Check status
           </button>
         </p>
       )}

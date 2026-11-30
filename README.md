@@ -151,6 +151,8 @@ How it works, customization and setup: [Motion explainers](docs/motion-explainer
 - **Regenerate with changes and Library sort** — redo a generated item with a new focus or options, keeping the original or replacing it explicitly, and sort the Library by date, name or format. [More](docs/studio.md#regenerate-with-changes)
 - **Command palette and chat search** — Ctrl/Cmd+K lists notebook actions, Studio formats, sources and shortcuts and runs one from the keyboard; the 🔍 button finds, counts and steps through matches in a chat. [More](docs/notes-and-search.md#command-palette)
 - **Backup and restore** — download the whole library (database, sources, generated media, shared music and watermarks, never secrets) as one ZIP from the home page, and restore it with a check, an explicit confirmation and automatic rollback. [More](docs/backup-and-restore.md)
+- **Status page and server-down banner** — **Status** shows what is set up and what is missing (model connection, optional models, Python, ffmpeg, disk, budget) with the exact fix for each; if the server stops while a page is open, a banner says so and reconnects on its own. [More](docs/status.md)
+- **Sample notebook** — on the empty home page, one click creates a notebook of three short sources about InfiniAIBook itself, so you can ask a question and open a citation in a minute. [More](docs/features.md)
 - **Exports** — Markdown, PPTX, MP3, MP4, PNG and Anki/Quizlet CSV. [More](docs/studio.md#exporting)
 - **Model picker** — switch the chat, embedding, image and vision models from
   the workspace header; a saved choice overrides the environment until reset.
@@ -242,6 +244,12 @@ npm run dev
 Open <http://localhost:3000>. See [Getting started](docs/getting-started.md) for
 Docker and password protection, and [Configuration](docs/configuration.md) for
 providers and environment variables.
+
+Something not working? `npm run doctor` checks Node, installed packages,
+`.env.local`, the data folder, the port, Python, the Azure sign-in and the npm
+registry, and prints the fix for each problem. `npm run dev:watch` runs the dev
+server and starts it again if it stops (`npm run start:watch` does the same for
+a production build). See [Check your setup](docs/getting-started.md#check-your-setup).
 
 Useful commands: `npm run lint`, `npm test` (unit tests), `npm run test:e2e`
 (browser tests) and `npm run build`. Without credentials, `npm run check:ssrf`,

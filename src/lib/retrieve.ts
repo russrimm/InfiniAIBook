@@ -357,6 +357,20 @@ function shorten(text: string, max: number): string {
 export type SearchHit = Passage & { notebookId: string; notebookTitle: string };
 
 /**
+ * The query that reads the passages to search. Keyword search never looks at
+ * the vectors, which are most of each row (6 KB for a 1,536-dimension model
+ * against about 1.4 KB of text), so only vector search reads them.
+ */
+export function passageSearchSql(withVectors: boolean, oneNotebook: boolean): string {
+  return `SELECT c.id, c.source_id, c.notebook_id, c.idx, c.text,
+                 ${withVectors ? "c.embedding, c.embed_model, c.embed_dims," : ""}
+                 s.title, n.title AS notebook_title
+          FROM chunks c
+          JOIN sources s ON s.id = c.source_id
+          JOIN notebooks n ON n.id = c.notebook_id${oneNotebook ? "\n          WHERE c.notebook_id = ?" : ""}`;
+}
+
+/**
  * Search passages across every notebook (or one, when given). `text` ranks by
  * keyword overlap only, so it works with no embedding model configured;
  * `vector` blends semantic similarity in the same way chat retrieval does.
@@ -367,17 +381,8 @@ export async function searchPassages(
 ): Promise<{ hits: SearchHit[]; semantic: boolean }> {
   const q = query.trim();
   if (!q) return { hits: [], semantic: false };
-  let sql = `SELECT c.id, c.source_id, c.notebook_id, c.idx, c.text, c.embedding,
-                    c.embed_model, c.embed_dims,
-                    s.title, n.title AS notebook_title
-             FROM chunks c
-             JOIN sources s ON s.id = c.source_id
-             JOIN notebooks n ON n.id = c.notebook_id`;
-  const params: string[] = [];
-  if (opts.notebookId) {
-    sql += " WHERE c.notebook_id = ?";
-    params.push(opts.notebookId);
-  }
+  const sql = passageSearchSql(opts.mode === "vector", Boolean(opts.notebookId));
+  const params: string[] = opts.notebookId ? [opts.notebookId] : [];
   const all = db.prepare(sql).all(...params) as unknown as (ChunkRow & {
     notebook_id: string;
     notebook_title: string;

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { UndoProvider } from "@/components/UndoToast";
+import { ServerStatusProvider } from "@/components/ServerStatus";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { DESCRIPTION } from "@/lib/brand";
@@ -45,9 +46,11 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
         suppressHydrationWarning
       >
-        <UndoProvider>
-          <ConfirmProvider>{children}</ConfirmProvider>
-        </UndoProvider>
+        <ServerStatusProvider>
+          <UndoProvider>
+            <ConfirmProvider>{children}</ConfirmProvider>
+          </UndoProvider>
+        </ServerStatusProvider>
       </body>
     </html>
   );
