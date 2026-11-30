@@ -7,7 +7,7 @@ if (!fs.existsSync(/*turbopackIgnore: true*/ DATA_DIR)) fs.mkdirSync(DATA_DIR, {
 
 const globalForDb = globalThis as unknown as { __db?: DatabaseSync };
 
-const DB_FILE = "infiniaibook.db";
+export const DB_FILE = "infiniaibook.db";
 /** Name used before the project was renamed to InfiniAIBook. */
 const LEGACY_DB_FILE = "opennotebook.db";
 

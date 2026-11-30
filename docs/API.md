@@ -37,6 +37,7 @@ also returns 400 with the reason.
 | POST | `/api/auth/logout` | — | Clears the cookie |
 | GET | `/api/auth/status` | — | `{ auth }`: whether a password is required |
 | GET | `/api/health` | — | Health probe, served without a session and under any `Host`. `200 {"status":"ok"}`, or `503 {"status":"unavailable"}` when the database cannot be read. Nothing else is returned |
+| GET | `/api/status` | `?probe=1` (optional) | Setup report for the Status page: `{ generatedAt, probed, groups: [{ id, title, items: [{ id, label, level, detail, fix? }] }], problems, warnings, recentErrors }`, where `level` is `ok`, `warn`, `problem` or `off`. Without `probe` it answers at once from settings and the database; with it, it also asks the model service for its models and starts Python, ffmpeg and HyperFrames (a few seconds). Needs the normal session, unlike `/api/health`. Never returns a key, token or password. See [Status](status.md) |
 
 ## Notebooks
 

@@ -151,6 +151,7 @@ How it works, customization and setup: [Motion explainers](docs/motion-explainer
 - **Regenerate with changes and Library sort** — redo a generated item with a new focus or options, keeping the original or replacing it explicitly, and sort the Library by date, name or format. [More](docs/studio.md#regenerate-with-changes)
 - **Command palette and chat search** — Ctrl/Cmd+K lists notebook actions, Studio formats, sources and shortcuts and runs one from the keyboard; the 🔍 button finds, counts and steps through matches in a chat. [More](docs/notes-and-search.md#command-palette)
 - **Backup and restore** — download the whole library (database, sources, generated media, shared music and watermarks, never secrets) as one ZIP from the home page, and restore it with a check, an explicit confirmation and automatic rollback. [More](docs/backup-and-restore.md)
+- **Status page and server-down banner** — **Status** shows what is set up and what is missing (model connection, optional models, Python, ffmpeg, disk, budget) with the exact fix for each; if the server stops while a page is open, a banner says so and reconnects on its own. [More](docs/status.md)
 - **Exports** — Markdown, PPTX, MP3, MP4, PNG and Anki/Quizlet CSV. [More](docs/studio.md#exporting)
 - **Model picker** — switch the chat, embedding, image and vision models from
   the workspace header; a saved choice overrides the environment until reset.

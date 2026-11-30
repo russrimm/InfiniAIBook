@@ -197,6 +197,13 @@ export default function Home() {
           >
             <span aria-hidden>💾</span> Backup
           </button>
+          <Link
+            href="/status"
+            className="rounded-lg px-3 py-1.5 whitespace-nowrap text-[var(--muted)] transition hover:bg-hover hover:text-[var(--fg)]"
+            title="See what is set up, what is missing and how to fix it"
+          >
+            <span aria-hidden>🩺</span> Status
+          </Link>
           <button
             aria-label="Help and about"
             title="Help & about"

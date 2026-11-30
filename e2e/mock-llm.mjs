@@ -37,6 +37,13 @@ http
   .createServer((req, res) => {
     if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true });
     if (req.method === "GET" && req.url === "/last") return send(res, 200, last ?? {});
+    // Model discovery, as an OpenAI-compatible server answers it.
+    if (req.method === "GET" && req.url === "/v1/models") {
+      return send(res, 200, {
+        object: "list",
+        data: ["mock-chat", "mock-vision", "text-embedding-3-small"].map((id) => ({ id, object: "model" })),
+      });
+    }
     // Test control: which image prompts lose their connection, and what was asked for.
     if (req.url === "/faults") {
       if (req.method === "GET") return send(res, 200, { dropPrompt, imageCalls });
