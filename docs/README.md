@@ -17,7 +17,7 @@
 **Using the app**
 
 - [Features](features.md) — everything the app does, and every Studio format
-- [Screenshots](screenshots.md) — a tour of the workspace
+- [Screenshots](screenshots.md) — a tour of the app, from the home page to Studio
 - [Sources](sources.md) — uploading, discovering and browsing sources, images,
   YouTube transcripts, and keeping linked sources current
 - [Notes, sessions and search](notes-and-search.md) — chat sessions, notes,
@@ -32,6 +32,9 @@
 - [Motion explainers](motion-explainers.md) — narrated 2D animated explainer videos,
   customizable length, tone, look, colors, character and closing
 - [Training videos](training-videos.md) — avatar-presented training sessions from your research
+- [Video clips](video-clips.md) — short AI-generated clips (Google Gemini or any
+  OpenAI-compatible Videos API), editable prompts, a cost estimate first, and
+  intro and outro clips for videos; Sora 2 is retired
 - [Backup and restore](backup-and-restore.md) — one ZIP of the whole data folder,
   checked before it replaces anything, with rollback if a step fails
 - [Status](status.md) — the Status page: what is set up, what is missing, a live

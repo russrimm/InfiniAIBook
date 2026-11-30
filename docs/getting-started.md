@@ -137,7 +137,7 @@ The probe calls `GET /api/health`, which returns `{"status":"ok"}`, or `503` wit
 `{"status":"unavailable"}` when the SQLite database cannot be read. It needs no
 password and accepts any `Host`, so probes from a load balancer or orchestrator
 work; the body carries no version, path or configuration. Every other route is
-still protected. instead, see [Running in Azure](azure-deployment.md).
+still protected. On a hosted deployment, see [Running in Azure](azure-deployment.md).
 
 ## Password protection
 

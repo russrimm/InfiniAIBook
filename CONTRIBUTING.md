@@ -24,7 +24,7 @@ Run the checks that cover your change:
 ```bash
 npx tsc --noEmit        # type check
 npm run lint            # ESLint
-npm test                # unit tests (vitest; no network or credentials needed)
+npm test                # unit tests (vitest; no network or credentials needed), including the README and docs link check
 npm run test:coverage   # unit tests with a v8 coverage report in coverage/ and CI-enforced floors
 npm run eval            # retrieval and citation quality on fixture notebooks (no network; also runs inside npm test)
 npx tsx scripts/bench-vectors.ts   # vector search timings on a synthetic 30,000-passage library (throwaway folder; see docs/grounding.md)
@@ -117,6 +117,11 @@ script cannot read) fails the job. To run it yourself: `npx tsx scripts/audit-ga
   sources, with citations, never from the model's own knowledge.
 - Keep changes focused, and update `README.md`, the relevant page in `docs/` and
   `.env.example` when you add a feature, setting or environment variable.
+  `tests/docslinks.test.ts` (part of `npm test`) fails on a dead relative link,
+  image or `#anchor` in the README, the root Markdown files and `docs/`, on an
+  `npm run` script that is not in `package.json`, on a page in `docs/` that the
+  docs index does not link, and on a screenshot nothing shows. Link a new doc
+  from `docs/README.md`, and delete an image when you remove the last mention of it.
 - Never commit `.env*` files (other than `.env.example`), `.data/`, API keys,
   cookies or real user documents. Screenshots should use fictional sample data.
 - `package-lock.json` must resolve every package from `https://registry.npmjs.org/`

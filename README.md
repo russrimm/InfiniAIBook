@@ -11,10 +11,11 @@ A self-hosted Agentic Powered Notebook research studio. Add your own sources
 (documents, web pages, YouTube, Microsoft Learn, audio, video or images), chat with
 them, talk them through out loud, and turn them into **reports, briefings,
 PowerPoint decks, infographics, mind maps, quizzes, flashcards, study guides,
-FAQs, timelines, audio overviews, whiteboard videos, motion explainers and
-avatar training videos**. Every claim is cited back to the document it came from.
+FAQs, timelines, audio overviews, whiteboard videos, motion explainers, avatar
+training videos and short AI video clips**. Every claim is cited back to the
+document it came from.
 
-Built with Next.js 16, TypeScript and SQLite. Runs against Azure OpenAI, a dozen
+Built with Next.js 16, TypeScript and SQLite. Runs against Azure OpenAI, ten
 named providers (OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, OpenRouter,
 xAI, Perplexity, Together) or any OpenAI-compatible endpoint, including local
 models via Ollama, llama.cpp or LM Studio.
@@ -29,6 +30,56 @@ Inspired by [open-notebook](https://github.com/lfnovo/open-notebook).
 ![InfiniAIBook workspace with four selected sources, a chat session picker, a cited chat answer and Studio generation tools including a multi-speaker audio overview](docs/screenshots/workspace.png)
 
 More in the [screenshot tour](docs/screenshots.md).
+
+## Quick start
+
+Needs **Node.js 22.13 or later** (CI tests 22 and 24) and a model endpoint with a
+chat model: Microsoft Foundry / Azure OpenAI, OpenAI, Gemini, or a local model.
+Embeddings, voices, images and video are optional and switch features on.
+
+> **New to this?** Follow [Install step by step](docs/install-guide.md). It starts
+> with choosing and creating your model endpoint, then walks through every step
+> on Windows and Mac, with no prior experience needed.
+
+```bash
+git clone https://github.com/russrimm/InfiniAIBook.git
+cd InfiniAIBook
+npm install
+cp .env.example .env.local   # then set your provider (Windows: copy)
+npm run doctor               # optional: checks your setup and prints the fix for each problem
+npm run dev
+```
+
+Open <http://localhost:3000>. On the empty home page, **Or try a sample notebook**
+creates a notebook of three short sources about InfiniAIBook itself, so you can
+ask a question and open a citation in a minute. **Status** in the home header
+checks the model connection and shows what is missing. For a production build,
+run `npm run build` and `npm start`; `npm run dev:watch` and `npm run start:watch`
+restart the server if it exits.
+
+With Docker: `docker compose up -d --build` (set `.env.local` first; add
+`--build-arg WITH_PYTHON=true` to the build for the video renderers). Details,
+password protection and reaching it from other devices are in
+[Getting started](docs/getting-started.md); every setting is in
+[Configuration](docs/configuration.md).
+
+## Highlights
+
+- **Cited answers you can check.** Chat uses only the sources you tick; each
+  claim carries a numbered citation that opens the highlighted passage.
+  [How grounding works](docs/grounding.md)
+- **Fifteen Studio formats**, grouped as Listen, Watch, Read, Visualize and Study,
+  each with a cost estimate before anything is billed and a Cancel while it runs.
+  [Studio](docs/studio.md)
+- **Audio and video from your sources**: audio overviews, whiteboard videos,
+  motion explainers, avatar training videos and AI video clips, each stopping at
+  an editable script first. [Features](docs/features.md#studio-formats)
+- **Jobs, shortcuts and a command palette**: see what is running (**J**), jump
+  anywhere with Ctrl/Cmd+K, and press **?** for the shortcuts.
+- **Easy to run and to trust**: `npm run doctor`, a **Status** page, one-ZIP
+  backup and restore, and localhost-only by default. [Security](#security-at-a-glance)
+
+## Sample videos
 
 ### Sample: an avatar training video
 
@@ -91,19 +142,23 @@ How it works, customization and setup: [Motion explainers](docs/motion-explainer
 
 ## Features
 
-- **Sources** — PDF, DOCX, PPTX, EPUB, Google Docs/Sheets/Slides links, TXT, MD, CSV, JSON, HTML, images, audio/video, ZIP archives,
-  pasted text, URLs, YouTube links and RSS/Atom feeds; discover sources from a topic,
-  browse the web in-app, import full **Microsoft Learn** pages, or reuse a source
-  from another notebook. Uploads are processed in the background, and linked
-  sources are re-checked for changes.
+- **Sources** — PDF, DOCX, PPTX, EPUB, Google Docs/Sheets/Slides links, TXT, MD, CSV, JSON, HAR, XML, HTML, images, audio/video, ZIP archives,
+  pasted text, URLs, YouTube links and RSS/Atom feeds; drop files anywhere on the
+  page, discover sources from a topic, browse the web in-app, import full
+  **Microsoft Learn** pages (with **Load more results**), or reuse a source from
+  another notebook. Uploads are processed in the background, a failed one can be
+  retried, sources can be renamed, filtered and tagged, and linked sources are
+  re-checked for changes.
   [More](docs/sources.md)
 - **Grounded chat** — streaming answers from your selected saved sources,
   optionally joined by fresh documentation with per-notebook **Use live Microsoft
   Learn in chat** (off by default). Click citations to open the saved source
   passage or the Learn excerpt captured with that answer. Live results do not
   become notebook sources; import pages explicitly for Studio, discussions or
-  library-wide Search/Ask. **Stop** keeps a partial answer, and each notebook
-  supports multiple chat sessions. [More](docs/sources.md#microsoft-learn-imports-and-live-chat)
+  library-wide Search/Ask. **Stop** keeps a partial answer, each notebook
+  supports multiple chat sessions, and each message can be copied, an answer
+  regenerated, your question edited and resent, and the chat searched or
+  exported as Markdown. [More](docs/sources.md#microsoft-learn-imports-and-live-chat)
 - **Notes and transformations** — Markdown notes, saved chat answers (citations
   kept), notes turned into sources, and reusable prompts run on a source.
   [More](docs/notes-and-search.md)
@@ -120,8 +175,9 @@ How it works, customization and setup: [Motion explainers](docs/motion-explainer
   next suggestion after the screen changes, or **Read steps aloud** to hear
   the instructions. Inside a notebook, save the session as a note.
   [More](docs/screen-helper.md)
-- **Studio** — fourteen generators, each producing a structured, interactive
-  artifact ([see an example of each](#studio-examples)):
+- **Studio** — fifteen generators, grouped Listen, Watch, Read, Visualize and
+  Study, each producing a structured, interactive artifact
+  ([see an example of each](#studio-examples)):
 
   | Format | Output |
   |---|---|
@@ -143,32 +199,29 @@ How it works, customization and setup: [Motion explainers](docs/motion-explainer
   can also carry a text or image **watermark** in any of nine positions.
   Motion explainers and training videos can also start and end with an optional
   [intro and outro clip](docs/video-clips.md#intro-and-outro-clips), AI-generated,
-  taken from your clips or uploaded.
+  taken from your clips or uploaded. Motion explainers and training videos also
+  have a **High-tech HUD** look ([motion](docs/motion-explainers.md#the-high-tech-look),
+  [training](docs/training-videos.md#the-high-tech-look)).
   [More](docs/studio.md#spoken-formats-script-review-instructions-and-music)
 
-- **Structure explorer** — open any JSON, XML, CSV/TSV or HAR source in a modal that discovers its structure: a path tree and graph with types, counts and value stats, or a sortable table. HAR files get a request table, waterfall, findings (failures, slow TTFB, uncompressed or uncached responses, redirects, duplicates, third parties, secrets in URLs), Server-Timing and redirect-chain views, CSV export, a sanitized download, and **Diagnose with AI**, which sends a redacted digest (never the raw archive) to the Studio model to name likely root causes.
+- **Structure explorer** — open a JSON, XML, CSV/TSV or HAR source to see its path tree and graph, or a sortable table. HAR files add a request table, waterfall, findings and **Diagnose with AI**, which sends a redacted digest (never the raw archive) to the Studio model. [More](docs/features.md)
 - **Source tags and bulk actions** — tag sources like folders ("Interviews", "2024 filings"), filter the list by tag, tick only the matches, then tag, untag or delete many at once, with one Undo. [More](docs/sources.md#tags-folders-and-bulk-actions)
-- **Regenerate with changes and Library sort** — redo a generated item with a new focus or options, keeping the original or replacing it explicitly, and sort the Library by date, name or format. [More](docs/studio.md#regenerate-with-changes)
+- **Notebook list** — the home page lists notebooks, recently active first; sort them, search by title once there are six, rename in place and duplicate one into an independent copy. [More](docs/features.md)
+- **Regenerate with changes and Library sort** — redo a generated item with a new focus or options, keeping the original or replacing it explicitly, and filter or sort the Library by date, name or format. [More](docs/studio.md#regenerate-with-changes)
 - **Command palette and chat search** — Ctrl/Cmd+K lists notebook actions, Studio formats, sources and shortcuts and runs one from the keyboard; the 🔍 button finds, counts and steps through matches in a chat. [More](docs/notes-and-search.md#command-palette)
-- **Jobs panel and finish notices** — one list of what is running and what finished or stopped, for audio narration, videos and clips: progress and the current step, Open result, Cancel, Retry and Dismiss, and an honest **Interrupted** after a server restart. A small notice (and, if you opt in, a browser notification) tells you when a job you were waiting on ends. Open the panel from the **Jobs** button, **More**, Ctrl/Cmd+K or the **J** key. [More](docs/studio.md#jobs-what-is-running-and-what-finished)
+- **Jobs panel and finish notices** — one list of what is running and what finished or stopped, for audio narration, videos and clips: progress, Open result, Cancel, Retry and Dismiss, and an honest **Interrupted** after a server restart. A small notice (and, if you opt in, a browser notification) tells you when a job ends. Open it from **Jobs**, **More**, Ctrl/Cmd+K or the **J** key. [More](docs/studio.md#jobs-what-is-running-and-what-finished)
 - **Backup and restore** — download the whole library (database, sources, generated media, shared music and watermarks, never secrets) as one ZIP from the home page, and restore it with a check, an explicit confirmation and automatic rollback. [More](docs/backup-and-restore.md)
 - **Status page and server-down banner** — **Status** shows what is set up and what is missing (model connection, optional models, Python, ffmpeg, disk, budget) with the exact fix for each; if the server stops while a page is open, a banner says so and reconnects on its own. [More](docs/status.md)
 - **Sample notebook** — on the empty home page, one click creates a notebook of three short sources about InfiniAIBook itself, so you can ask a question and open a citation in a minute. [More](docs/features.md)
+- **Small screens** — on a phone the workspace header is one compact row (back, title, **Add sources** and a **More** menu for everything else), and Sources, Chat, Studio and Notes switch by tab. [More](docs/features.md)
 - **Exports** — Markdown, PPTX, MP3, MP4, PNG and Anki/Quizlet CSV. [More](docs/studio.md#exporting)
 - **Model picker** — switch the chat, embedding, image and vision models from
   the workspace header; a saved choice overrides the environment until reset.
   [More](docs/configuration.md#models-and-what-theyre-used-for)
-- **Undo deletes** — deleted sources, notes, chats, artifacts and notebooks can
-  be restored for 8 seconds.
-- **Reduced motion** — honors the OS or browser `prefers-reduced-motion`
-  setting: entrances fade instead of moving, spinners and mind maps stop
-  animating, and scrolling jumps instead of gliding.
-- **Render progress** — training videos, whiteboard videos and motion explainers
-  show each stage's progress while they render, and report why a render failed.
-- **Spend ceiling** — estimated model, speech and image spend stops at $25 per
-  UTC day when a cloud provider is configured; set `DAILY_BUDGET_USD` to change
-  or turn it off. Every long generator shows an estimated cost first, asks before
-  anything over $1, and can be cancelled while it runs. [More](docs/costs-and-budget.md)
+- **Careful by default** — deletes can be undone for 8 seconds, renders show each
+  stage and why one failed, motion respects `prefers-reduced-motion`, and
+  estimated cloud spend stops at $25 per UTC day (`DAILY_BUDGET_USD`). Large
+  estimates ask first: $1 or more needs your confirmation. [More](docs/costs-and-budget.md)
 - **Everything is local** — sources, embeddings, chat history, artifacts and
   media live under `.data/`. Password protection and a Docker image included.
 
@@ -225,40 +278,7 @@ videos also need an image model and Python; see
 | ![Motion explainer script with story beats, on-screen headlines, callout chips and narration](docs/screenshots/studio/motion-explainer.png) | [![A presenter on a slate background, with the subtitle "If you build or manage agents in Copilot Studio, the pace of change is fast"](docs/screenshots/training-video.jpg)](#sample-an-avatar-training-video) |
 | Problem, solution, how, benefits and a call to action, with headlines and callouts; watch the 1:50 [sample above](#sample-a-motion-explainer) | A lip-synced avatar presenter with timed slides; watch the 3:37 [sample above](#sample-an-avatar-training-video) |
 
-## Quick start
-
-Requires **Node.js 22.13+** and a model endpoint: reuse or create one
-(Microsoft Foundry, OpenAI, Gemini, a local model…) before you install. Only a
-chat model is required; embeddings, voices, images and the rest are optional.
-
-> **New to this?** Follow [Install step by step](docs/install-guide.md). It
-> starts with choosing and creating your model endpoint, then explains every
-> step on Windows and Mac, including how to create the settings file, with no
-> prior experience needed.
-
-```bash
-npm install
-cp .env.example .env.local   # then configure a provider
-npm run dev
-```
-
-Open <http://localhost:3000>. See [Getting started](docs/getting-started.md) for
-Docker and password protection, and [Configuration](docs/configuration.md) for
-providers and environment variables.
-
-Something not working? `npm run doctor` checks Node, installed packages,
-`.env.local`, the data folder, the port, Python, the Azure sign-in and the npm
-registry, and prints the fix for each problem. `npm run dev:watch` runs the dev
-server and starts it again if it stops (`npm run start:watch` does the same for
-a production build). See [Check your setup](docs/getting-started.md#check-your-setup).
-
-Useful commands: `npm run lint`, `npm test` (unit tests), `npm run test:e2e`
-(browser tests), `npm run eval` (retrieval and citation quality, see
-[docs/retrieval-eval.md](docs/retrieval-eval.md)) and `npm run build`. Without credentials, `npm run check:ssrf`,
-`npm run check:motion` and `npm run check:training` verify URL-fetch safety and
-the video renderers.
-
-### Models and what they're used for
+## Models and what they're used for
 
 Only a chat model is required; each of the others switches features on. Azure
 settings are shown here; other providers use the `AI_*` equivalents. The
@@ -276,6 +296,13 @@ defaults and what happens without each one.
 | Realtime voice | `AZURE_OPENAI_REALTIME_DEPLOYMENT` or `AI_REALTIME_MODEL` | Live discussions |
 | Azure Speech | `AZURE_SPEECH_REGION` + `AZURE_SPEECH_RESOURCE_ID` (or `AZURE_SPEECH_KEY`) | Every voice: audio overviews, video narration, training-video avatars |
 | Gemini | `GEMINI_API_KEY` | YouTube transcripts |
+| Video | `AI_VIDEO_PROVIDER=gemini` + `GEMINI_API_KEY`, or `AI_VIDEO_BASE_URL` + `AI_VIDEO_MODEL`, or `AZURE_OPENAI_VIDEO_DEPLOYMENT` | The Studio **Video clip** generator and clips in training videos; off until set. [Video clips](docs/video-clips.md) |
+
+**Sora 2 is retired** (OpenAI shut its API down in September 2026 and Azure
+OpenAI retired the model in November 2026), so the recommended video provider is
+Google Gemini; see [Video clips](docs/video-clips.md) for setup, prices and the
+other providers. `GEMINI_API_KEY` alone does not turn video on, because the same
+key also serves YouTube transcripts.
 
 If a YouTube source says its transcript could not be retrieved, configure
 `GEMINI_API_KEY` on the app server with a key from
@@ -285,7 +312,8 @@ audio-upload transcription providers. `YOUTUBE_API_KEY` only supplies metadata;
 a signed-in `YOUTUBE_COOKIE` does not guarantee access to public captions.
 You can also use **Paste** to add a transcript you already have.
 
-Whiteboard videos and motion explainers also need Python 3 with `numpy`,
+Whiteboard videos, motion explainers and composed training videos also need
+Python 3 with `numpy`,
 `Pillow` and `imageio-ffmpeg` (pinned, with hashes, in
 [`scripts/requirements-render.txt`](scripts/requirements-render.txt); see
 [Renderer dependencies](docs/rendering-dependencies.md)). Training videos and motion explainers can
@@ -293,11 +321,46 @@ optionally be composed with [HyperFrames](docs/training-videos.md#the-hyperframe
 (`TRAINING_RENDERER=hyperframes`, `MOTION_RENDERER=hyperframes`), falling back
 to the Python renderer if it fails.
 
+## Security at a glance
+
+InfiniAIBook is a single-user, self-hosted app. The full threat model is in
+[SECURITY.md](SECURITY.md); the short version:
+
+- **Local by default.** It listens on `127.0.0.1` and answers only to loopback
+  host names, which blocks DNS rebinding; browsers cannot make cross-site
+  requests that change data.
+- **Password before sharing.** Set `INFINIAIBOOK_PASSWORD` (and a long random
+  `INFINIAIBOOK_SESSION_SECRET`) before `npm run dev:lan`, `npm run start:lan`
+  or any deployment. Scripts use `INFINIAIBOOK_API_TOKEN`. It is one shared
+  password, not multi-user accounts.
+- **Safe fetching and uploads.** Links and feeds are fetched server-side and
+  private, loopback and cloud-metadata addresses are refused; request sizes are
+  capped; archives and media are checked as they are read.
+- **Browser hardening.** Images in model output are shown as links, and an
+  enforced Content Security Policy runs beside a stricter nonce-based one in
+  report-only mode ([docs/csp.md](docs/csp.md)).
+- **Your data, your keys.** Data sits unencrypted under `DATA_DIR`
+  (`./.data` by default) and backups never include secrets. Keep keys in
+  `.env.local`, which is git-ignored, and prefer Entra ID over API keys.
+- **Spend ceiling.** Estimated cloud spend stops at $25 per UTC day unless you
+  set `DAILY_BUDGET_USD`. [Costs and budget](docs/costs-and-budget.md)
+
 ## Documentation
 
-Full documentation is in [docs/](docs/README.md), including
-[how grounding works](docs/grounding.md), the [architecture](docs/architecture.md)
-and the [REST API](docs/API.md).
+Everything is indexed in [docs/](docs/README.md). The pages most people need:
+
+- **Set up:** [Install step by step](docs/install-guide.md) ·
+  [Getting started](docs/getting-started.md) (Docker, password, `npm run doctor`) ·
+  [Configuration](docs/configuration.md) · [Running in Azure](docs/azure-deployment.md) ·
+  [Status page](docs/status.md) · [Backup and restore](docs/backup-and-restore.md)
+- **Use it:** [Features](docs/features.md) · [Screenshot tour](docs/screenshots.md) ·
+  [Sources](docs/sources.md) · [Notes, sessions and search](docs/notes-and-search.md) ·
+  [Studio](docs/studio.md) · [Video clips](docs/video-clips.md) ·
+  [Costs and budget](docs/costs-and-budget.md)
+- **Under the hood:** [How grounding works](docs/grounding.md) ·
+  [Retrieval eval](docs/retrieval-eval.md) · [Architecture](docs/architecture.md) ·
+  [REST API](docs/API.md) · [Content Security Policy](docs/csp.md) ·
+  [SECURITY.md](SECURITY.md)
 
 ### Use it from your coding agent
 
@@ -313,6 +376,19 @@ npx skills add russrimm/InfiniAIBook --skill infiniaibook
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and the checks to
 run before a pull request, and the [Code of Conduct](CODE_OF_CONDUCT.md). Report
 security issues privately as described in [SECURITY.md](SECURITY.md).
+
+```bash
+npx tsc --noEmit        # type check
+npm run lint            # ESLint
+npm test                # unit tests (vitest), including the docs link check; no credentials needed
+npm run test:e2e        # browser tests (Playwright; run `npx playwright install chromium` once)
+npm run eval            # retrieval and citation quality, see docs/retrieval-eval.md
+npm run build           # production build
+```
+
+CI runs these on every pull request (unit tests on Node 22 and 24, the browser
+tests as six parallel shards), plus a Docker build, a dependency audit, CodeQL and
+a Bicep check.
 
 ## License
 
