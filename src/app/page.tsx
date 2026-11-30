@@ -13,6 +13,8 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useDeferredDelete } from "@/components/UndoToast";
 import NotebookList from "@/components/NotebookList";
+import { useServerStatus } from "@/components/ServerStatus";
+import type { StatusReport } from "@/lib/statusreport";
 
 export default function Home() {
   const router = useRouter();
@@ -29,6 +31,9 @@ export default function Home() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [helperOpen, setHelperOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [sampling, setSampling] = useState(false);
+  /** True once the server says no model provider is set up, so a new person is told before their first question fails. */
+  const [providerMissing, setProviderMissing] = useState(false);
   const deferDelete = useDeferredDelete();
   const askConfirm = useConfirm();
   /** Notebooks deleted but still within their undo window. */
@@ -52,7 +57,21 @@ export default function Home() {
       .then((r) => (r.ok ? r.json() : { auth: false }))
       .then((j: { auth?: boolean }) => setAuthOn(!!j.auth))
       .catch(() => {});
+    // The quick status reads settings only; it makes no call to the model service.
+    void fetch("/api/status")
+      .then((r) => (r.ok ? (r.json() as Promise<StatusReport>) : null))
+      .then((s) => {
+        const provider = s?.groups.flatMap((g) => g.items).find((i) => i.id === "provider");
+        setProviderMissing(provider?.level === "problem");
+      })
+      .catch(() => {});
   }, []);
+
+  // A server that came back has the same notebooks; show them without a manual retry.
+  const { reconnects } = useServerStatus();
+  useEffect(() => {
+    if (reconnects > 0) void load();
+  }, [reconnects]);
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -83,6 +102,22 @@ export default function Home() {
           : "Could not create a notebook. Try again.",
       );
       setCreating(false);
+    }
+  };
+
+  const trySample = async () => {
+    setSampling(true);
+    setCreateError(null);
+    try {
+      const res = await fetch("/api/notebooks/sample", { method: "POST" });
+      const j = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (!res.ok || !j.id) throw new Error(j.error);
+      router.push(`/notebook/${j.id}`);
+    } catch (e) {
+      setCreateError(
+        e instanceof Error && e.message ? e.message : "Could not create the sample notebook. Try again.",
+      );
+      setSampling(false);
     }
   };
 
@@ -190,6 +225,13 @@ export default function Home() {
           >
             <span aria-hidden>💾</span> Backup
           </button>
+          <Link
+            href="/status"
+            className="rounded-lg px-3 py-1.5 whitespace-nowrap text-[var(--muted)] transition hover:bg-hover hover:text-[var(--fg)]"
+            title="See what is set up, what is missing and how to fix it"
+          >
+            <span aria-hidden>🩺</span> Status
+          </Link>
           <button
             aria-label="Help and about"
             title="Help & about"
@@ -267,6 +309,18 @@ export default function Home() {
           />
         </div>
       </header>
+
+      {providerMissing && (
+        <p
+          role="status"
+          className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-900/50 bg-amber-950/25 px-4 py-3 text-[13px] text-amber-100"
+        >
+          <span>No model provider is set up yet, so chat and Studio cannot answer.</span>
+          <Link href="/status" className="underline underline-offset-2 hover:text-white">
+            See what to set up
+          </Link>
+        </p>
+      )}
 
       {createError && (
         <p
@@ -351,13 +405,22 @@ export default function Home() {
               </li>
             ))}
           </ol>
-          <button
-            className="btn btn-primary"
-            onClick={create}
-            disabled={creating}
-          >
-            Create your first notebook
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              className="btn btn-primary"
+              onClick={create}
+              disabled={creating}
+            >
+              Create your first notebook
+            </button>
+            <button className="btn" onClick={() => void trySample()} disabled={sampling}>
+              {sampling ? "Setting up the sample…" : "Or try a sample notebook"}
+            </button>
+          </div>
+          <p className="max-w-sm text-[11px] leading-snug text-[var(--muted)]">
+            The sample has three short sources about InfiniAIBook itself, so you can ask a question and open a citation
+            in a minute. Delete it whenever you like.
+          </p>
         </div>
       ) : (
         <NotebookList

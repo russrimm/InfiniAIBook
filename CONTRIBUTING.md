@@ -12,7 +12,9 @@ endpoint. Python is only needed for whiteboard videos.
 ```bash
 npm install
 cp .env.example .env.local   # configure a provider; see docs/configuration.md
-npm run dev
+npm run dev             # development server
+npm run dev:watch       # same, restarted if it exits (see docs/getting-started.md)
+npm run doctor          # checks Node, packages, .env.local, ports, Python, Azure sign-in and the npm registry
 ```
 
 ## Before opening a pull request
@@ -45,6 +47,13 @@ AA plus best practices, including color contrast, landmarks and heading order) i
 the dark and light themes at 1280 px and 390 px wide. It must report zero
 violations: fix the markup instead of disabling a rule, and add a step for any new
 screen or dialog.
+
+CI runs the browser tests as four parallel shards (`e2e shard 1/4` to `4/4`),
+each on its own runner, and a final job named `e2e` that is green only when every
+shard passed. `e2e` is the name branch protection requires, so keep that name on
+the aggregate job and do not give it to a shard. To reproduce one shard locally,
+run `npm run test:e2e -- --shard=2/4`; a failed shard uploads its Playwright
+traces as `playwright-traces-shard-N`.
 
 New pull requests start from a [template](.github/pull_request_template.md)
 with these checks and the guidelines below as a checklist.
@@ -89,7 +98,10 @@ script cannot read) fails the job. To run it yourself: `npx tsx scripts/audit-ga
 - `package-lock.json` must resolve every package from `https://registry.npmjs.org/`
   (CI checks this). If you install through a private mirror, set
   `replace-registry-host=npmjs` in your `.npmrc` so its host is not written
-  into the lockfile.
+  into the lockfile. `npm run doctor` checks this, and whether your registry has
+  every version the lockfile pins (a mirror can lag behind npmjs.org, which makes
+  a plain `npm ci` fail; CI installs from the public registry and is the check
+  for the exact lockfile).
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - By contributing you agree that your contributions are licensed under the
   [MIT License](LICENSE).

@@ -446,6 +446,8 @@ Then start it with `npm run dev`.
 
 ## Troubleshooting
 
+First run `npm run doctor`: it checks Node, installed packages, `.env.local`, the data folder, the port, Python, the Azure sign-in and the npm registry, and prints the fix for each problem (see [Check your setup](getting-started.md#check-your-setup)). Once the app is running, open **Status** in the home page header.
+
 | What you see | What to do |
 |---|---|
 | `'node' is not recognized` or `command not found: node` | Node.js isn't installed, or the terminal was open during installation. Install it (step 3) and open a new terminal. |
@@ -456,6 +458,7 @@ Then start it with `npm run dev`.
 | Azure: `404` or `DeploymentNotFound` | `AZURE_OPENAI_DEPLOYMENT` must be the deployment name from Azure AI Foundry, and `AZURE_OPENAI_API_VERSION` must be `2024-10-21`, not a model version. |
 | `Port 3000 is in use` | Another copy is already running. Use the address the terminal prints (such as `http://localhost:3001`), or close the other terminal. |
 | My notebooks are missing | The app is reading a different `.data` folder. Check whether `DATA_DIR` is set (see [Your data](#your-data-where-it-lives-and-how-to-keep-it)), or whether you started it from another copy of the project. |
+| A banner says **"The InfiniAIBook server is not responding"**, or an action fails with "did not go through" | The page can't reach the app. It usually stopped or is restarting. Look at the terminal window that runs it, start it again with `npm run dev` if it stopped, and the banner clears on its own once the server answers. Nothing you already saved is lost; text typed into the chat box comes back into the box so you can send it again. "The connection … was cut" without a banner means one request was dropped while the app kept running: just try again. |
 | Audio, video or voice features say they aren't set up | They need an optional service, such as Azure Speech or an image model. Add it by following steps 1, 2 and 7 again, then restart. See also [Models and what they're used for](configuration.md#models-and-what-theyre-used-for). Everything else works without them. |
 | Azure: `403`, `PermissionDenied`, or "no credential" with Entra | Run `az login` again, and check you have **Cognitive Services OpenAI User** (and **Speech User** for voices) on the resource. New roles can take a few minutes. |
 

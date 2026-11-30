@@ -6,6 +6,7 @@ import { SourceBoundaryError } from "./artifactsources";
 import { BadRequestError } from "./badrequest";
 import { PayloadTooLargeError } from "./bodylimits";
 import { isCancellation } from "./jobs";
+import { recordServerError } from "./errorlog";
 
 export { readBody } from "./badrequest";
 
@@ -31,6 +32,7 @@ export function fail(e: unknown) {
     return NextResponse.json({ error: e.message, code: "budget" }, { status: 429 });
   }
   if (e instanceof MissingConfigError) {
+    recordServerError(400, e.message);
     return NextResponse.json({ error: e.message, code: "no_config" }, { status: 400 });
   }
 
@@ -38,22 +40,27 @@ export function fail(e: unknown) {
   const described = describeAuthError(e);
   if (described) {
     if (status === 429) {
+      recordServerError(429, described);
       return NextResponse.json(
         { error: described, code: "rate_limit" },
         { status: 429 }
       );
     }
     if (isDroppedConnection(e)) {
+      recordServerError(503, described);
       return NextResponse.json({ error: described, code: "connection_dropped" }, { status: 503 });
     }
     if (status === 404 || isConnectionError(e)) {
+      recordServerError(502, described);
       return NextResponse.json({ error: described, code: "config" }, { status: 502 });
     }
+    recordServerError(401, described);
     return NextResponse.json({ error: described, code: "auth" }, { status: 401 });
   }
 
   const msg = e instanceof Error ? e.message : "Unexpected error";
   console.error("[api]", e);
+  recordServerError(500, msg);
   return NextResponse.json({ error: msg }, { status: 500 });
 }
 

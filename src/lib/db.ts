@@ -7,7 +7,7 @@ if (!fs.existsSync(/*turbopackIgnore: true*/ DATA_DIR)) fs.mkdirSync(DATA_DIR, {
 
 const globalForDb = globalThis as unknown as { __db?: DatabaseSync };
 
-const DB_FILE = "infiniaibook.db";
+export const DB_FILE = "infiniaibook.db";
 /** Name used before the project was renamed to InfiniAIBook. */
 const LEGACY_DB_FILE = "opennotebook.db";
 
@@ -291,6 +291,10 @@ export function transaction<T>(fn: () => T): T {
 
 export function blobToFloats(b: Uint8Array | null): Float32Array {
   if (!b) return new Float32Array(0);
+  // A row's blob owns its bytes, so when they are aligned they can be read in place instead of copied.
+  if (b.byteOffset % 4 === 0 && b.byteLength % 4 === 0) {
+    return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
+  }
   const copy = new Uint8Array(b.byteLength);
   copy.set(b);
   return new Float32Array(copy.buffer);
