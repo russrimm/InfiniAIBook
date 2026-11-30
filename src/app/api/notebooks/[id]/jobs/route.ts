@@ -11,12 +11,12 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-type Row = { id: string; type: string; title: string; created_at: number; fields: string };
+type Row = { id: string; type: string; title: string; created_at: number; fields: string; plan_type: string | null };
 
 // One json_extract call reads every field the list needs in a single pass over
 // the body, so the (large) scripts, transcripts and turns are never shipped or
 // parsed here. The order matches FIELD_NAMES.
-const FIELD_NAMES = ["progress", "stage", "narratingAt", "heartbeatAt", "run", "renderedAt", "note", "createdAt", "clips"] as const;
+const FIELD_NAMES = ["progress", "stage", "narratingAt", "heartbeatAt", "run", "renderedAt", "note", "createdAt", "clips", "options"] as const;
 const FIELD_PATHS = FIELD_NAMES.map((name) => `'$.${name}'`).join(", ");
 
 function fieldsOf(raw: string): JobFields {
@@ -53,7 +53,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 
     const rows = db
       .prepare(
-        `SELECT id, type, title, created_at, json_extract(content, ${FIELD_PATHS}) AS fields
+        `SELECT id, type, title, created_at, json_extract(content, ${FIELD_PATHS}) AS fields,
+                json_type(content, '$.plan') AS plan_type
          FROM artifacts
          WHERE notebook_id = ? AND type IN ('video', 'motion', 'training', 'clip', 'podcast') AND json_valid(content)`
       )
@@ -64,7 +65,7 @@ export async function GET(_req: Request, { params }: Ctx) {
       if (!isJobKind(r.type)) continue;
       const live = r.type === "clip" ? isClipRunning(r.id) : isJobRunning(r.id);
       const entry = deriveJob(
-        { id: r.id, type: r.type, title: r.title, createdAt: r.created_at, fields: fieldsOf(r.fields) },
+        { id: r.id, type: r.type, title: r.title, createdAt: r.created_at, fields: { ...fieldsOf(r.fields), hasPlan: r.plan_type === "object" } },
         live,
       );
       if (entry) entries.push(entry);

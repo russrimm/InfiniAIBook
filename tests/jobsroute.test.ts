@@ -121,7 +121,8 @@ describe("GET /api/notebooks/[id]/jobs", () => {
     expect(text).not.toContain("SECRET NARRATION");
     expect(text).not.toContain("AppData");
     const [job] = (JSON.parse(text) as { jobs: Record<string, unknown>[] }).jobs;
-    expect(Object.keys(job).sort()).toEqual(["finishedAt", "id", "kind", "message", "startedAt", "state", "title"]);
+    expect(Object.keys(job).sort()).toEqual(["finishedAt", "id", "kind", "message", "retry", "startedAt", "state", "title"]);
+    expect(job.retry).toBe("again");
     expect(job.message).toBe("ffmpeg could not read …");
   });
 

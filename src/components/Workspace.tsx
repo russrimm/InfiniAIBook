@@ -37,8 +37,12 @@ import AboutModal from "./AboutModal";
 import ShortcutsModal from "./ShortcutsModal";
 import JobsPanel from "./JobsPanel";
 import JobsButton from "./JobsButton";
+import JobToasts from "./JobToasts";
 import { useJobs } from "./useJobs";
+import { useJobNotices } from "./useJobNotices";
+import { useBrowserNotify } from "./useBrowserNotify";
 import type { JobEntry } from "@/lib/jobslist";
+import { jobsTitle } from "@/lib/jobsnotify";
 import { SHORTCUTS, shortcutFor } from "@/lib/shortcuts";
 import DiscussionModal from "./DiscussionModal";
 import ScreenHelperModal from "./ScreenHelperModal";
@@ -93,8 +97,26 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
+  const notify = useBrowserNotify();
   const jobs = useJobs(notebookId);
   const refreshJobs = jobs.refresh;
+  // Toasts for jobs that ended while the person was looking elsewhere; the
+  // result being open, or the Jobs panel itself, counts as looking.
+  const notices = useJobNotices({
+    notebookId,
+    jobs: jobs.jobs,
+    loaded: jobs.loaded,
+    looking: (job) => jobsOpen || openArtifact?.id === job.id,
+    notifyOn: notify.on,
+  });
+  const { dismissJob: dismissJobToasts, clear: clearJobToasts } = notices;
+  // Opening the panel, or a job's result, answers its toasts.
+  useEffect(() => {
+    if (jobsOpen) clearJobToasts();
+  }, [jobsOpen, clearJobToasts]);
+  useEffect(() => {
+    if (openArtifact) dismissJobToasts(openArtifact.id);
+  }, [openArtifact, dismissJobToasts]);
   // Opening the panel always shows the current list, not the last one fetched.
   useEffect(() => {
     if (jobsOpen) refreshJobs();
@@ -391,10 +413,13 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
   };
 
   // Keep the browser tab in step with renames; the server sets it on first load.
+  // A count leads the title while jobs run or have ended while the tab was hidden.
   const notebookTitle = data?.notebook.title;
+  const { running: runningJobs } = jobs;
+  const finishedAway = notices.finishedAway;
   useEffect(() => {
-    if (notebookTitle) document.title = `${notebookTitle} — InfiniAIBook`;
-  }, [notebookTitle]);
+    if (notebookTitle) document.title = jobsTitle(`${notebookTitle} — InfiniAIBook`, runningJobs, finishedAway);
+  }, [notebookTitle, runningJobs, finishedAway]);
 
   /** Bring the Sources panel into view and put focus on one of its controls. */
   const revealSources = (focusId: string, adding = false) => {
@@ -557,7 +582,14 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
   const openFromJob = (job: JobEntry) => {
     setJobsOpen(false);
     occupied.current = false;
+    dismissJobToasts(job.id);
     void openFromList({ id: job.id, type: job.kind, title: job.title, createdAt: job.startedAt });
+  };
+
+  /** Retry: replay it from what it saved, or open it to start it again where that cannot be replayed from here. */
+  const retryJob = (job: JobEntry) => {
+    if (job.retry === "open") openFromJob(job);
+    else void jobs.retry(job);
   };
   if (error) {
     return (
@@ -1251,12 +1283,23 @@ export default function Workspace({ notebookId }: { notebookId: string }) {
           now={jobs.now}
           cancelling={jobs.cancelling}
           cancelErrors={jobs.cancelErrors}
+          retrying={jobs.retrying}
+          retryErrors={jobs.retryErrors}
+          notify={notify}
           onClose={() => setJobsOpen(false)}
           onOpen={openFromJob}
           onCancel={(job) => void jobs.cancel(job)}
+          onRetry={retryJob}
           onDismiss={jobs.dismiss}
         />
       )}
+      <JobToasts
+        toasts={notices.toasts}
+        announcement={notices.announcement}
+        onOpen={(toast) => openFromJob(toast.job)}
+        onViewJobs={() => setJobsOpen(true)}
+        onDismiss={(toast) => notices.dismiss(toast.key)}
+      />
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
       {helperOpen && (
         <ScreenHelperModal

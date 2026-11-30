@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import JSZip from "jszip";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -313,4 +314,295 @@ test("a clip the provider refuses shows as failed with the reason", async ({ pag
   await expect(row).toHaveAttribute("data-job-state", "failed", { timeout: 30_000 });
   await expect(row).toContainText("describes a real person");
   await expect(row.getByRole("button", { name: "Open result: Refused clip" })).toBeVisible();
+});
+
+/* ------------------------------------------------------------------ */
+/* Finish notices, the tab title, browser notifications and Retry      */
+/* ------------------------------------------------------------------ */
+
+type FakePhase = "running" | "done" | "failed" | "cancelled";
+
+/** Feeds the page a job list the test controls, so a finish or a failure happens on cue. */
+async function fakeJobs(page: Page, title = "Synthetic clip") {
+  let phase: FakePhase = "running";
+  const startedAt = Date.now() - 5000;
+  await page.route("**/api/notebooks/*/jobs", (route) => {
+    const running = phase === "running";
+    const job = running
+      ? { id: "fake1", kind: "clip", title, state: "running", startedAt, percent: 40, step: "0 of 1 clip ready" }
+      : {
+          id: "fake1",
+          kind: "clip",
+          title,
+          state: phase,
+          startedAt,
+          finishedAt: Date.now(),
+          message: phase === "failed" ? "The video service refused the prompt. Reword it and try again." : "A secret-looking detail that must never reach a notification.",
+          ...(phase === "failed" ? { retry: "again" } : {}),
+        };
+    return route.fulfill({ json: { jobs: [job], running: running ? 1 : 0, serverTime: Date.now() } });
+  });
+  return { set: (next: FakePhase) => void (phase = next) };
+}
+
+const toasts = (page: Page) => page.getByTestId("job-toast");
+const announcer = (page: Page) => page.getByTestId("jobs-announcer");
+
+test("a finish out of sight shows one polite toast that takes no focus, and a reload does not repeat it", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: finish toast");
+  await startClip(request, nb, SLOW, "Toast clip");
+  await page.goto(`/notebook/${nb.id}`);
+  await expect(headerButton(page)).toHaveAccessibleName("Jobs 1 running");
+  const question = page.getByRole("textbox", { name: "Question" });
+  await question.click();
+  await expect(toasts(page)).toHaveCount(0);
+
+  await request.post(`${VIDEO}/control`, { data: { release: true } });
+  const toast = toasts(page).first();
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  await expect(toast).toContainText("Video clip is ready");
+  await expect(toast).toContainText("Toast clip");
+  await expect(toast.getByRole("button", { name: "Open Toast clip" })).toBeVisible();
+  await expect(toast.getByRole("button", { name: /^Dismiss notice/ })).toBeVisible();
+  await expect(announcer(page)).toHaveAttribute("aria-live", "polite");
+  await expect(announcer(page)).toHaveText("Video clip is ready: Toast clip.");
+  await expect(question).toBeFocused();
+  await expect(headerButton(page)).toHaveAccessibleName("Jobs");
+
+  const scan = await new AxeBuilder({ page }).include('[data-testid="job-toasts"]').analyze();
+  expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+  // Open takes you to the result and the toast goes away.
+  await toast.getByRole("button", { name: "Open Toast clip" }).click();
+  await expect(page.getByTestId("clip-viewer")).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const loaded = page.waitForResponse("**/api/notebooks/*/jobs");
+  await page.reload();
+  await loaded;
+  await expect(page.getByRole("banner")).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+test("a job that finished while the page was closed is announced once when you come back", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: finished while away");
+  await startClip(request, nb, SLOW, "Away clip");
+  await page.goto(`/notebook/${nb.id}`);
+  await expect(headerButton(page)).toHaveAccessibleName("Jobs 1 running");
+  await page.goto("/");
+  await request.post(`${VIDEO}/control`, { data: { release: true } });
+  await expect.poll(async () => {
+    const jobs = (await (await request.get(`/api/notebooks/${nb.id}/jobs`)).json()) as { jobs: { state: string }[] };
+    return jobs.jobs[0]?.state;
+  }, { timeout: 30_000 }).toBe("done");
+
+  await page.goto(`/notebook/${nb.id}`);
+  await expect(toasts(page)).toHaveCount(1, { timeout: 20_000 });
+  await expect(toasts(page).first()).toContainText("Video clip is ready");
+  await page.reload();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+test("a failure toast says what failed and View in Jobs opens the panel", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: failure toast");
+  const fake = await fakeJobs(page, "Soil chemistry clip");
+  await page.goto(`/notebook/${nb.id}`);
+  await expect(headerButton(page)).toHaveAccessibleName("Jobs 1 running");
+  fake.set("failed");
+  const toast = toasts(page).first();
+  await expect(toast).toBeVisible({ timeout: 20_000 });
+  await expect(toast).toHaveAttribute("data-job-state", "failed");
+  await expect(toast).toContainText("Video clip failed");
+  await expect(toast).toContainText("Soil chemistry clip");
+  await expect(toast).toContainText("The video service refused the prompt.");
+  await expect(announcer(page)).toContainText("Video clip failed: Soil chemistry clip.");
+  await toast.getByRole("button", { name: "View in Jobs" }).click();
+  await expect(panelOf(page)).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
+  const row = rowOf(page, "Soil chemistry clip");
+  await expect(row).toHaveAttribute("data-job-state", "failed");
+  await expect(row.getByRole("button", { name: "Retry Soil chemistry clip" })).toBeVisible();
+});
+
+test("no toast for a job whose result is open or while the Jobs panel is open", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: looking");
+  const slow = await startClip(request, nb, SLOW, "Watched clip");
+  await page.goto(`/notebook/${nb.id}`);
+  await openJobsWithKey(page);
+  await rowOf(page, "Watched clip").getByRole("button", { name: "Open result: Watched clip" }).click();
+  await expect(page.getByTestId("clip-viewer")).toBeVisible();
+  await request.post(`${VIDEO}/control`, { data: { release: true } });
+  await expect(page.getByTestId("clip-summary")).toHaveText("1 clip ready.", { timeout: 30_000 });
+  await page.waitForTimeout(3500);
+  await expect(toasts(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1500);
+  await expect(toasts(page)).toHaveCount(0);
+
+  // With the panel open, the list itself shows the change and a screen reader hears it there.
+  const other = await startClip(request, nb, SLOW, "Second clip");
+  await headerButton(page).click();
+  await expect(rowOf(page, "Second clip")).toHaveAttribute("data-job-state", "running");
+  await request.post(`/api/videoclip/${other}/cancel`);
+  await expect(rowOf(page, "Second clip")).toHaveAttribute("data-job-state", "cancelled", { timeout: 30_000 });
+  await expect(toasts(page)).toHaveCount(0);
+  expect(slow).not.toBe(other);
+});
+
+test("the tab title counts running jobs, and a background tab says when something finished", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: tab title");
+  const fake = await fakeJobs(page);
+  await page.goto(`/notebook/${nb.id}`);
+  const base = "Jobs: tab title — InfiniAIBook";
+  await expect(page).toHaveTitle(`(1 running) ${base}`);
+
+  // Put the tab in the background, let the job finish, and wait for the background check.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  fake.set("done");
+  await expect(page).toHaveTitle(`(1 finished) ${base}`, { timeout: 30_000 });
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page).toHaveTitle(base);
+});
+
+const stubNotifications = (page: Page, grant: boolean) =>
+  page.addInitScript((granted) => {
+    const w = window as unknown as { __asked: number; __notes: { title: string; body?: string }[]; Notification: unknown };
+    w.__asked = 0;
+    w.__notes = [];
+    class FakeNotification {
+      // Like a real browser, the choice outlives a reload.
+      static permission: string = localStorage.getItem("__fakePermission") ?? "default";
+      static async requestPermission() {
+        w.__asked++;
+        FakeNotification.permission = granted ? "granted" : "denied";
+        localStorage.setItem("__fakePermission", FakeNotification.permission);
+        return FakeNotification.permission;
+      }
+      onclick: (() => void) | null = null;
+      constructor(title: string, options?: { body?: string }) {
+        w.__notes.push({ title, body: options?.body });
+      }
+      close() {}
+    }
+    w.Notification = FakeNotification;
+  }, grant);
+
+const notificationState = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __asked: number; __notes: { title: string; body?: string }[] };
+    return { asked: w.__asked, notes: w.__notes, saved: localStorage.getItem("infiniaibook.jobs.notify") };
+  });
+
+test("browser notifications are opt-in: never asked for on their own, then titled with the format and name only", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: notifications");
+  await stubNotifications(page, true);
+  const fake = await fakeJobs(page, "Garden walkthrough");
+  await page.goto(`/notebook/${nb.id}`);
+  await expect(headerButton(page)).toHaveAccessibleName("Jobs 1 running");
+  expect(await notificationState(page)).toMatchObject({ asked: 0, notes: [], saved: null });
+
+  await openJobsWithKey(page);
+  const box = panelOf(page).getByRole("checkbox", { name: "Notify me when jobs finish" });
+  await expect(box).not.toBeChecked();
+  await expect(panelOf(page)).toContainText("It names only the format and the title.");
+  expect(await notificationState(page)).toMatchObject({ asked: 0 });
+  await box.check();
+  await expect(box).toBeChecked();
+  expect(await notificationState(page)).toMatchObject({ asked: 1, saved: "1" });
+  await page.keyboard.press("Escape");
+
+  // In the background, a finish becomes a notification: format and title, never the reason or anything else.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  fake.set("done");
+  await expect.poll(async () => (await notificationState(page)).notes, { timeout: 30_000 }).toEqual([
+    { title: "Video clip is ready", body: "Garden walkthrough" },
+  ]);
+
+  // The choice is remembered across a reload without asking again.
+  await page.reload();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await openJobsWithKey(page);
+  await expect(panelOf(page).getByRole("checkbox", { name: "Notify me when jobs finish" })).toBeChecked();
+});
+
+test("a browser that refuses notifications leaves the box unticked and says how to allow them", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: notifications refused");
+  await stubNotifications(page, false);
+  await page.goto(`/notebook/${nb.id}`);
+  await openJobsWithKey(page);
+  const box = panelOf(page).getByRole("checkbox", { name: "Notify me when jobs finish" });
+  // The page leaves a refused box unticked, so this is a click, not check(), which insists on a change.
+  await box.click();
+  await expect(box).not.toBeChecked();
+  await expect(panelOf(page)).toContainText("Your browser is blocking notifications for this site.");
+  expect(await notificationState(page)).toMatchObject({ asked: 1, saved: "0" });
+});
+
+test("Retry makes the clips that did not finish as a new set", async ({ page, request }) => {
+  const nb = await notebook(request, "Jobs: retry clip");
+  await startClip(request, nb, BLOCKED, "Refused clip");
+  await page.goto(`/notebook/${nb.id}`);
+  await headerButton(page).click();
+  const failed = rowOf(page, "Refused clip").first();
+  await expect(failed).toHaveAttribute("data-job-state", "failed", { timeout: 30_000 });
+  await expect(failed).toContainText("Retry runs it again with the same settings.");
+  await failed.getByRole("button", { name: "Retry Refused clip" }).click();
+
+  // A second set starts with the same prompt and the same options.
+  await expect.poll(async () => (await (await request.get(`${VIDEO}/state`)).json() as { created: unknown[] }).created.length, { timeout: 30_000 }).toBe(2);
+  const listed = (await (await request.get(`/api/notebooks/${nb.id}`)).json()) as { artifacts: { type: string; title: string }[] };
+  expect(listed.artifacts.filter((a) => a.type === "clip")).toHaveLength(2);
+  const { created } = (await (await request.get(`${VIDEO}/state`)).json()) as { created: { prompt: string; seconds: string; model: string }[] };
+  expect(created[1]).toMatchObject({ prompt: created[0].prompt, seconds: created[0].seconds, model: created[0].model });
+  await expect(panelOf(page).getByRole("listitem")).toHaveCount(2, { timeout: 30_000 });
+});
+
+test("Retry runs a whiteboard video again from its saved script, and opens one that has no script to replay", async ({ page, request }) => {
+  const now = Date.now();
+  const id = await importNotebook(request, "Jobs: retry video", [
+    {
+      type: "video",
+      title: "Video with a script",
+      content: { run: { startedAt: now - 60_000 }, heartbeatAt: now - 1000, plan: { scenes: [{ title: "One", caption: "c", narration: "n" }] }, progress: { stage: "artwork", done: 1, total: 1 } },
+    },
+    {
+      type: "video",
+      title: "Video from before scripts",
+      content: { run: { startedAt: now - 90_000, endedAt: now - 80_000, outcome: "failed" }, heartbeatAt: now - 80_000, progress: { stage: "failed", done: 0, total: 3, note: "The build failed." }, scenes: [] },
+    },
+  ]);
+  const renders: string[] = [];
+  await page.route("**/api/video/*/render", (route) => {
+    renders.push(route.request().url());
+    return route.fulfill({ json: { ok: true, content: {} } });
+  });
+  await page.goto(`/notebook/${id}`);
+  await openJobsWithKey(page);
+
+  const withScript = rowOf(page, "Video with a script");
+  await expect(withScript).toHaveAttribute("data-job-state", "interrupted");
+  await withScript.getByRole("button", { name: "Retry Video with a script" }).click();
+  await expect.poll(() => renders.length).toBe(1);
+  expect(renders[0]).toMatch(/\/api\/video\/[\w-]+\/render$/);
+
+  const legacy = rowOf(page, "Video from before scripts");
+  await expect(legacy).toContainText("Retry opens it, where you can start it again.");
+  await legacy.getByRole("button", { name: "Retry Video from before scripts" }).click();
+  await expect(panelOf(page)).toBeHidden();
+  await expect(page.getByRole("dialog").first()).toBeVisible();
+  expect(renders).toHaveLength(1);
 });
