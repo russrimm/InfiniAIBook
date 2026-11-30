@@ -6,6 +6,8 @@ import { mixMusicInto } from "./music";
 import { stampWatermark } from "./watermark";
 import { generateImage } from "./ai";
 import { throwIfCancelled } from "./jobs";
+import { endRun } from "./jobslist";
+import type { RunRecord } from "./types";
 import { synthesizeRawSsml } from "./speech";
 import { addBreaths } from "./prosody";
 import { videoDir, videoPath, videoWorkDir } from "./paths";
@@ -49,7 +51,15 @@ export function setProgress(id: string, patch: Partial<Record<string, unknown>>)
     | { content: string }
     | undefined;
   if (!row) return;
-  const content = { ...JSON.parse(row.content), ...patch, heartbeatAt: Date.now() };
+  const current = JSON.parse(row.content) as { run?: RunRecord };
+  const stage = (patch.progress as { stage?: string } | undefined)?.stage;
+  // A build that reaches a final stage also records when and how it ended,
+  // which is what the Jobs list reads.
+  const ended =
+    !patch.run && (stage === "done" || stage === "failed" || stage === "cancelled")
+      ? { run: endRun(current.run, stage) }
+      : {};
+  const content = { ...current, ...patch, ...ended, heartbeatAt: Date.now() };
   db.prepare("UPDATE artifacts SET content = ? WHERE id = ?").run(
     JSON.stringify(content),
     id
@@ -101,6 +111,7 @@ function reconcileRow(r: VideoRow): boolean {
   db.prepare("UPDATE artifacts SET content = ? WHERE id = ?").run(
     JSON.stringify({
       ...content,
+      run: endRun(content.run as RunRecord | undefined, "interrupted"),
       progress: {
         stage: "failed",
         done: progress.done,

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { ok, fail } from "@/lib/http";
 import { endJob, isCancellation, startJob, throwIfCancelled } from "@/lib/jobs";
+import { endRun, startRun } from "@/lib/jobslist";
 import { keepAliveJSON } from "@/lib/keepalive";
 import { audioDir, audioPath } from "@/lib/paths";
 import { synthesizeDialogue } from "@/lib/speech";
@@ -45,11 +46,13 @@ async function narrate(params: Ctx["params"]) {
   }
 
   const previousStage = current.audioUrl ? "done" : "script";
+  const run = startRun();
   writePodcast(id, {
     ...current,
     script,
     stage: "narrating",
     narratingAt: Date.now(),
+    run,
     note: undefined,
   });
 
@@ -102,6 +105,7 @@ async function narrate(params: Ctx["params"]) {
       script,
       stage: "done",
       narratingAt: undefined,
+      run: endRun(run, "done"),
       note,
       turns: flat.turns.map((t, i) => ({ ...t, at: Number(offsets[i]!.toFixed(2)) })),
       // Cache-busted so narrating again is not served from the browser's copy.
@@ -130,6 +134,7 @@ async function narrate(params: Ctx["params"]) {
       ...fresh,
       stage: previousStage,
       narratingAt: undefined,
+      run: endRun(run, isCancellation(e) ? "cancelled" : "failed"),
       note: isCancellation(e)
         ? "Narration cancelled. The script is unchanged; narrate again when you are ready."
         : e instanceof Error
