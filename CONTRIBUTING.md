@@ -27,6 +27,7 @@ npm run lint            # ESLint
 npm test                # unit tests (vitest; no network or credentials needed)
 npm run test:coverage   # unit tests with a v8 coverage report in coverage/ and CI-enforced floors
 npm run eval            # retrieval and citation quality on fixture notebooks (no network; also runs inside npm test)
+npx tsx scripts/bench-vectors.ts   # vector search timings on a synthetic 30,000-passage library (throwaway folder; see docs/grounding.md)
 npm run test:e2e        # browser tests (Playwright; run `npx playwright install chromium` once)
 npm run build           # production build
 npm run check:ssrf      # URL-fetch safety tests (no network or credentials needed)

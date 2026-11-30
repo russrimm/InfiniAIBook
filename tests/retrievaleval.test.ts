@@ -85,6 +85,17 @@ describe("retrieval eval: the real ranking and citation code", () => {
     expect(again.map((r) => r.ranks)).toEqual(results.map((r) => r.ranks));
   });
 
+  it("ranks the same with the vector cache off as with it on", async () => {
+    // The cache is a speed-up only: switching it off (VECTOR_CACHE_MB=0) must not move a single rank.
+    process.env.VECTOR_CACHE_MB = "0";
+    try {
+      const off = await runAll(seeded);
+      expect(off.map((r) => r.ranks)).toEqual(results.map((r) => r.ranks));
+    } finally {
+      delete process.env.VECTOR_CACHE_MB;
+    }
+  });
+
   it("fails a ranker that is no good, so the thresholds mean something", async () => {
     // The real ranking, with its answer order reversed: the evidence is still retrieved, but last.
     const reversed: RetrieveFn = async (nb, q, ids, k) => ({
