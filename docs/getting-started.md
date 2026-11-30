@@ -30,7 +30,10 @@ az login                     # Entra sign-in; see docs/configuration.md
 npm run dev
 ```
 
-Open <http://localhost:3000>, press **+ New notebook**, and follow the three
+Open <http://localhost:3000>, press **+ New notebook**, or press **Or try a sample
+notebook** on the empty home page for a ready-made notebook (three short sources
+about InfiniAIBook itself) where you can ask a question and open a citation
+within a minute. Delete it whenever you like. Then follow the three
 getting-started steps in the chat panel: **Add sources**, **Choose sources**,
 then **Open Studio** (or ask a question). They are a stepper: the rail shows
 which steps are done and which one you are on, and **Back**, **Next** or a click
