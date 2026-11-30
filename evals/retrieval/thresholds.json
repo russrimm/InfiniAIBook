@@ -1,0 +1,16 @@
+{
+  "note": "Floors and ceilings for npm run eval, about one question below the measured values (recall@1 0.692, recall@3 0.923, recall@5 0.942, MRR 0.817 on 26 questions), so a real ranking regression fails CI and a harmless reshuffle of one question does not. See docs/retrieval-eval.md, How thresholds are set.",
+  "minimum": {
+    "recallAt1": 0.65,
+    "recallAt3": 0.88,
+    "recallAt5": 0.9,
+    "mrr": 0.77,
+    "citationPrecision": 0.96,
+    "citationIntegrity": 1,
+    "usedExactRate": 1
+  },
+  "maximum": {
+    "danglingMarkers": 0,
+    "isolationLeaks": 0
+  }
+}

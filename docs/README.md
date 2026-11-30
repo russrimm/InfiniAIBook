@@ -45,6 +45,9 @@
 
 - [How grounding works](grounding.md) — chunking, retrieval, citations and
   changing the embedding model
+- [Retrieval and citation eval](retrieval-eval.md) — `npm run eval`: fixture
+  notebooks, recall, rank and citation scores with CI floors, and the optional
+  live run against your real models
 - [Architecture](architecture.md) — source layout and storage
 - [Renderer dependencies](rendering-dependencies.md) — the pinned, hash-checked
   Python packages the video renderers use, and how to refresh them

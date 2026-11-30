@@ -26,6 +26,7 @@ npx tsc --noEmit        # type check
 npm run lint            # ESLint
 npm test                # unit tests (vitest; no network or credentials needed)
 npm run test:coverage   # unit tests with a v8 coverage report in coverage/ and CI-enforced floors
+npm run eval            # retrieval and citation quality on fixture notebooks (no network; also runs inside npm test)
 npm run test:e2e        # browser tests (Playwright; run `npx playwright install chromium` once)
 npm run build           # production build
 npm run check:ssrf      # URL-fetch safety tests (no network or credentials needed)
@@ -35,7 +36,11 @@ npm run check:ai        # live provider checks; add --studio, --styles or --imag
 ```
 
 `check:ai` calls the configured model provider and costs tokens; run it when you
-change prompts, schemas or `src/lib/ai.ts`. Everything else except `check:ai`
+change prompts, schemas or `src/lib/ai.ts`. Run `npm run eval` when you change
+chunking, ranking or citations: it fails if recall, rank or citation scores fall
+below the floors in `evals/retrieval/thresholds.json` (see
+[docs/retrieval-eval.md](docs/retrieval-eval.md)); `EVAL_LIVE=1 npm run eval:live`
+repeats it with your real models and costs a few cents. Everything else except `check:ai`
 also runs in CI (`.github/workflows/ci.yml`) on every pull request, along with
 a Docker build and boot test, a dependency audit and CodeQL. The coverage thresholds in `vitest.config.mts` sit just under the
 current numbers; raise them when you add tests, and don't lower them. Unit tests

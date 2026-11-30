@@ -253,7 +253,8 @@ server and starts it again if it stops (`npm run start:watch` does the same for
 a production build). See [Check your setup](docs/getting-started.md#check-your-setup).
 
 Useful commands: `npm run lint`, `npm test` (unit tests), `npm run test:e2e`
-(browser tests) and `npm run build`. Without credentials, `npm run check:ssrf`,
+(browser tests), `npm run eval` (retrieval and citation quality, see
+[docs/retrieval-eval.md](docs/retrieval-eval.md)) and `npm run build`. Without credentials, `npm run check:ssrf`,
 `npm run check:motion` and `npm run check:training` verify URL-fetch safety and
 the video renderers.
 
