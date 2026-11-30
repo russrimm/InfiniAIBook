@@ -87,18 +87,34 @@ export default function BookendsEditor({
   const [busy, setBusy] = useState<Partial<Record<BookendSlot, string>>>({});
   const [library, setLibrary] = useState<LibraryClip[] | null>(null);
   const [saved, setSaved] = useState("");
+  // What the person has typed is the source of truth until the server has it: a reply to a request sent earlier must never
+  // overwrite a change made since. `latest` is the newest settings (state lags a render behind), `dirty` means they are not
+  // saved yet, `gen` changes on every edit and on the start and end of every save, so a reply can tell it is out of date,
+  // and `edits` counts the edits, so a save that finishes after another edit does not call the newer text saved.
+  const latest = useRef<Bookends | null>(null);
   const dirty = useRef(false);
+  const gen = useRef(0);
+  const edits = useRef(0);
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const clearing = useRef<Set<BookendSlot>>(new Set());
   const problems = useRef(onProblems);
   problems.current = onProblems;
 
+  const adopt = useCallback((next: Bookends) => {
+    latest.current = next;
+    setLocal(next);
+  }, []);
+
   const load = useCallback(async () => {
+    const startedAt = gen.current;
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return;
     const d = (await res.json()) as Data;
     setData(d);
-    setLocal((cur) => (cur && dirty.current ? mergeClips(cur, d.bookends) : d.bookends));
-  }, [url]);
+    const cur = latest.current;
+    // Settings that changed or were saved while this request was out are newer than its answer: keep them, take only the clips.
+    adopt(cur && (dirty.current || gen.current !== startedAt) ? mergeClips(cur, d.bookends) : d.bookends);
+  }, [url, adopt]);
   useEffect(() => {
     void load().catch(() => {});
   }, [load]);
@@ -112,29 +128,46 @@ export default function BookendsEditor({
 
   const caps = data?.video.configured ? data.video.capabilities : undefined;
 
-  // Settings are saved a moment after the last change, so typing a prompt is not one request per key.
-  useEffect(() => {
-    if (!local || !dirty.current) return;
-    const timer = setTimeout(async () => {
+  // One save at a time, always of the newest settings, so two saves never reach the server out of order.
+  const save = useCallback(() => {
+    const run = async () => {
+      const cur = latest.current;
+      if (!cur || !dirty.current) return;
+      const sentEdits = edits.current;
       const clear = [...clearing.current];
+      gen.current += 1;
       try {
         const res = await fetch(url, {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ...local, clear }),
+          body: JSON.stringify({ ...cur, clear }),
         });
-        const j = (await res.json().catch(() => ({}))) as { bookends?: Bookends; error?: string };
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) throw new Error(j.error || "Could not save.");
-        clearing.current = new Set();
-        dirty.current = false;
-        setSaved("Saved");
-        void load().catch(() => {});
-      } catch (e) {
-        setSaved(e instanceof Error ? e.message : "Could not save.");
+        for (const slot of clear) clearing.current.delete(slot);
+        if (edits.current === sentEdits) dirty.current = false;
+      } finally {
+        gen.current += 1;
       }
+    };
+    const next = saving.current.then(run, run);
+    saving.current = next.catch(() => {});
+    return next;
+  }, [url]);
+
+  // Settings are saved a moment after the last change, so typing a prompt is not one request per key.
+  useEffect(() => {
+    if (!local || !dirty.current) return;
+    const timer = setTimeout(() => {
+      save()
+        .then(() => {
+          if (!dirty.current) setSaved("Saved");
+          return load();
+        })
+        .catch((e) => setSaved(e instanceof Error ? e.message : "Could not save."));
     }, 600);
     return () => clearTimeout(timer);
-  }, [local, url, load]);
+  }, [local, save, load]);
 
   const needs = local
     ? BOOKEND_SLOTS.some((s) => local[s].mode !== "off" && !local[s].clipId)
@@ -143,24 +176,29 @@ export default function BookendsEditor({
     problems.current?.(needs);
   }, [needs]);
 
-  const edit = (slot: BookendSlot, patch: Partial<BookendSetting>, clear = false) => {
+  const update = (next: Bookends) => {
     dirty.current = true;
-    if (clear) clearing.current.add(slot);
+    edits.current += 1;
+    gen.current += 1;
     setSaved("");
-    setLocal((cur) => {
-      if (!cur) return cur;
-      const next = { ...cur, [slot]: { ...cur[slot], ...patch } };
-      if (clear) {
-        next[slot] = { ...next[slot], clipId: undefined, clipSeconds: undefined, clipKey: undefined, label: undefined };
-      }
-      return next;
-    });
+    adopt(next);
+  };
+
+  const edit = (slot: BookendSlot, patch: Partial<BookendSetting>, clear = false) => {
+    const cur = latest.current;
+    if (!cur) return;
+    const next = { ...cur, [slot]: { ...cur[slot], ...patch } };
+    if (clear) {
+      clearing.current.add(slot);
+      next[slot] = { ...next[slot], clipId: undefined, clipSeconds: undefined, clipKey: undefined, label: undefined };
+    }
+    update(next);
   };
 
   const setMode = (slot: BookendSlot, mode: BookendMode) => {
     setError((e) => ({ ...e, [slot]: undefined }));
     // A clip from one source is not kept when the source changes, except by turning the slot off and on again.
-    edit(slot, { mode }, mode !== "off" && local?.[slot].mode !== "off");
+    edit(slot, { mode }, mode !== "off" && latest.current?.[slot].mode !== "off");
     if (mode === "library" && !library) {
       void fetch(`${url}/library`, { cache: "no-store" })
         .then((r) => r.json())
@@ -169,19 +207,8 @@ export default function BookendsEditor({
     }
   };
 
-  const flush = async () => {
-    // Settings that have not been saved yet must reach the server before an action that reads them.
-    if (!local || !dirty.current) return;
-    const clear = [...clearing.current];
-    const res = await fetch(url, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...local, clear }),
-    });
-    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || "Could not save.");
-    clearing.current = new Set();
-    dirty.current = false;
-  };
+  // Settings that have not been saved yet must reach the server before an action that reads them.
+  const flush = save;
 
   const act = async (slot: BookendSlot, name: string, run: () => Promise<void>) => {
     setBusy((b) => ({ ...b, [slot]: name }));
@@ -209,12 +236,12 @@ export default function BookendsEditor({
 
   const draft = (slot: BookendSlot) =>
     act(slot, "draft", async () => {
-      const j = (await post("prompt", { slot, seconds: local?.[slot].seconds ?? DEFAULT_BOOKEND_SECONDS })) as { prompt: string };
+      const j = (await post("prompt", { slot, seconds: latest.current?.[slot].seconds ?? DEFAULT_BOOKEND_SECONDS })) as { prompt: string };
       edit(slot, { prompt: j.prompt });
     });
   const generate = (slot: BookendSlot) =>
     act(slot, "generate", async () => {
-      const s = local![slot];
+      const s = latest.current![slot];
       await post("clip", { slot, prompt: s.prompt, seconds: s.seconds, resolution: s.resolution });
     });
   const cancel = (slot: BookendSlot) => act(slot, "cancel", async () => void (await post("clip", { slot, cancel: true })));
@@ -225,13 +252,11 @@ export default function BookendsEditor({
       form.set("slot", slot);
       form.set("file", file);
       await post("file", null, form);
-      dirty.current = false;
     });
   const chooseLibrary = (slot: BookendSlot, key: string) =>
     act(slot, "library", async () => {
       const [artifactId, index] = key.split(":");
       await post("file", { slot, artifactId, index: Number(index) });
-      dirty.current = false;
     });
 
   if (!data || !local) {
@@ -530,11 +555,7 @@ export default function BookendsEditor({
           value={local.fade}
           disabled={locked}
           data-testid="bookend-fade"
-          onChange={(e) => {
-            dirty.current = true;
-            setSaved("");
-            setLocal({ ...local, fade: e.target.value as Bookends["fade"] });
-          }}
+          onChange={(e) => update({ ...(latest.current ?? local), fade: e.target.value as Bookends["fade"] })}
         >
           {FADES.map((f) => (
             <option key={f} value={f}>
