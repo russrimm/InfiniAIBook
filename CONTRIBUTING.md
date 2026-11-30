@@ -82,6 +82,25 @@ must never apply the answer to an older request over what was typed since;
 New pull requests start from a [template](.github/pull_request_template.md)
 with these checks and the guidelines below as a checklist.
 
+## Screenshots
+
+The pictures in `docs/screenshots/` come from a script, so they can be retaken
+the same way each time. Run `npm run build` and then `npm run screenshots`
+(`npx playwright install chromium` once; `-- --only workspace,jobs` retakes
+just those). It starts the built app on its own port with an empty data folder
+and local stand-ins for the model and video services, imports the fictional
+community-garden notebook from `scripts/screenshots/seed.ts`, and photographs it
+at 1440 by 900 in the dark theme (plus a phone and one light view). Your own
+`.data/` is never read and nothing is billed. Retake the pictures a change
+affects, look at each one before you commit it (fictional data only: no real
+paths, addresses, keys or endpoints), keep them to a few hundred KB, and leave
+unchanged ones as they are. Model-written content is replayed from
+`scripts/screenshots/recorded.json`; if you change the seed text, rerecord it with
+`npx tsx scripts/screenshots/record.ts` and a chat provider in your environment
+(about ten model calls; it strips every image, video, speech and realtime
+setting first). `tests/docslinks.test.ts` fails when a picture nothing shows is
+left in the folder.
+
 ## Dependency audit
 
 CI fails when `npm audit --omit=dev` reports a **high or critical** advisory in a
