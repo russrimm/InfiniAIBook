@@ -8,7 +8,7 @@
  *
  *   node scripts/e2e-shards.mjs run 3/6 [playwright arguments]   run shard 3 of 6
  *   node scripts/e2e-shards.mjs plan 6                           show how 6 shards would split
- *   node scripts/e2e-shards.mjs timings report.json ...          refresh e2e/shard-timings.json
+ *   node scripts/e2e-shards.mjs timings <run dir> ...            refresh e2e/shard-timings.json
  *   node scripts/e2e-shards.mjs flaky report.json ...            list tests that only passed on a retry
  *
  * The seconds per file live in e2e/shard-timings.json. A spec file that is not
@@ -103,6 +103,19 @@ export function timingsFromReports(reports) {
   );
 }
 
+/**
+ * Seconds per file across several runs: each run is the set of reports from one
+ * CI run (one per shard), and a file's time is the median over the runs that
+ * contain it, so one slow runner does not set the map.
+ */
+export function timingsFromRuns(runs) {
+  const perRun = runs.map((reports) => timingsFromReports(reports));
+  const files = [...new Set(perRun.flatMap((t) => Object.keys(t)))].sort();
+  return Object.fromEntries(
+    files.map((file) => [file, Math.max(1, Math.round(median(perRun.filter((t) => file in t).map((t) => t[file]))))]),
+  );
+}
+
 /** Tests that failed an attempt and passed on the retry, with the first failure's first line: a retry hides these otherwise. */
 export function flakyFromReports(reports) {
   const found = [];
@@ -148,15 +161,29 @@ function main(argv) {
   const [mode, ...rest] = argv;
 
   if (mode === "timings") {
-    if (rest.length === 0) throw new Error("Give one or more Playwright JSON reports (npx playwright test --reporter=json).");
-    const reports = rest.map((p) => JSON.parse(fs.readFileSync(p, "utf8")));
-    const seconds = timingsFromReports(reports);
+    // A directory is one CI run (its shards' reports, at any depth); loose files are one run together.
+    if (rest.length === 0) throw new Error("Give the Playwright JSON reports of one run, or one directory of reports per run.");
+    const jsonIn = (dir) =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) return jsonIn(full);
+        return e.name.endsWith(".json") ? [full] : [];
+      });
+    const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+    const runs = [];
+    const loose = [];
+    for (const arg of rest) {
+      if (fs.statSync(arg).isDirectory()) runs.push(jsonIn(arg).map(read));
+      else loose.push(read(arg));
+    }
+    if (loose.length) runs.push(loose);
+    const seconds = timingsFromRuns(runs);
     const body = {
-      note: "Seconds each spec file takes on a CI runner, used by scripts/e2e-shards.mjs to balance the shards. Refresh with: node scripts/e2e-shards.mjs timings <Playwright JSON reports>.",
+      note: "Seconds each spec file takes on a CI runner, used by scripts/e2e-shards.mjs to balance the shards. Refresh with: node scripts/e2e-shards.mjs timings <one directory of Playwright JSON reports per CI run>.",
       seconds,
     };
     fs.writeFileSync(path.join(root, TIMINGS_FILE), `${JSON.stringify(body, null, 2)}\n`);
-    console.log(`Wrote ${Object.keys(seconds).length} files to ${TIMINGS_FILE}.`);
+    console.log(`Wrote ${Object.keys(seconds).length} files, from ${runs.length} run(s), to ${TIMINGS_FILE}.`);
     return 0;
   }
 

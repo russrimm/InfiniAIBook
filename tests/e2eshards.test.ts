@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { assign, filterFor, flakyFromReports, median, parseShard, specFiles, timingsFromReports, weights } from "../scripts/e2e-shards.mjs";
+import { assign, filterFor, flakyFromReports, median, parseShard, specFiles, timingsFromReports, timingsFromRuns, weights } from "../scripts/e2e-shards.mjs";
 
 const root = path.resolve(__dirname, "..");
 const timings = JSON.parse(fs.readFileSync(path.join(root, "e2e", "shard-timings.json"), "utf8")).seconds as Record<string, number>;
@@ -72,6 +72,12 @@ describe("e2e timings from Playwright reports", () => {
     };
     const b = { suites: [{ specs: [{ file: "axe.spec.ts", tests: [test(1_000)] }] }] };
     expect(timingsFromReports([a, b])).toEqual({ "e2e/axe.spec.ts": 30, "e2e/backup.spec.ts": 3 });
+  });
+
+  it("takes the median per file across runs, so one slow runner does not set the map", () => {
+    const run = (seconds: number, file = "axe.spec.ts") => [{ suites: [{ specs: [{ file, tests: [{ results: [{ duration: seconds * 1000 }] }] }] }] }];
+    expect(timingsFromRuns([run(10), run(100), run(12)])).toEqual({ "e2e/axe.spec.ts": 12 });
+    expect(timingsFromRuns([run(10), run(30, "new.spec.ts")])).toEqual({ "e2e/axe.spec.ts": 10, "e2e/new.spec.ts": 30 });
   });
 
   it("lists the tests a retry rescued, with the first failure's first line", () => {

@@ -55,9 +55,11 @@ the aggregate job and do not give it to a shard. The spec files are split by how
 long each takes, not by test count, so the shards finish together:
 `e2e/shard-timings.json` holds the seconds per file and `scripts/e2e-shards.mjs`
 deals the files out longest first. A new spec file needs no entry (it is run with
-the median time, and CI says so in a warning); to balance it properly, download the
-`e2e-report-shard-N` artifacts of a green run and run
-`node scripts/e2e-shards.mjs timings <the report.json files>`. To reproduce one
+the median time, and CI says so in a warning), but one that is much slower than
+the median makes its shard the long pole until it is listed: download the
+`e2e-report-shard-N` artifacts of a few green runs into one folder per run and run
+`node scripts/e2e-shards.mjs timings <folder> <folder> ...`, which takes the
+median per file. To reproduce one
 shard locally, run `node scripts/e2e-shards.mjs run 2/6` (one at a time: Next allows
 one dev server per checkout), and `node scripts/e2e-shards.mjs plan 6` shows how
 the files would split. `npm run test:e2e` still runs everything in one go. A failed
