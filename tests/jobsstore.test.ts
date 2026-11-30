@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addKeys, dismissedKey, readKeys, type KeyStore } from "@/lib/jobsstore";
+import {
+  NOTIFY_KEY,
+  addKeys,
+  dismissedKey,
+  noticesKey,
+  readKeys,
+  readMemory,
+  readNotifyChoice,
+  writeMemory,
+  writeNotifyChoice,
+  type KeyStore,
+} from "@/lib/jobsstore";
 
 const memory = (initial: Record<string, string> = {}): KeyStore & { data: Record<string, string> } => {
   const data = { ...initial };
@@ -36,5 +47,36 @@ describe("remembered job keys", () => {
 
   it("keeps each notebook's dismissals apart", () => {
     expect(dismissedKey("one")).not.toBe(dismissedKey("two"));
+  });
+});
+
+describe("what the browser last knew about a notebook's jobs", () => {
+  it("is null until something was saved, and ignores unreadable or wrong-shaped values", () => {
+    expect(readMemory(null, "k")).toBeNull();
+    expect(readMemory(memory(), "k")).toBeNull();
+    expect(readMemory(memory({ k: "{oops" }), "k")).toBeNull();
+    expect(readMemory(memory({ k: '{"seen":"x","running":[]}' }), "k")).toBeNull();
+    expect(readMemory(memory({ k: '{"seen":["a",1],"running":["b",null]}' }), "k")).toEqual({ seen: ["a"], running: ["b"] });
+  });
+
+  it("round-trips, per notebook, and survives storage that refuses writes", () => {
+    const store = memory();
+    writeMemory(store, noticesKey("one"), { seen: ["a"], running: ["b"] });
+    expect(readMemory(store, noticesKey("one"))).toEqual({ seen: ["a"], running: ["b"] });
+    expect(readMemory(store, noticesKey("two"))).toBeNull();
+    expect(() => writeMemory({ getItem: () => null, setItem: () => { throw new Error("quota"); } }, "k", { seen: [], running: [] })).not.toThrow();
+  });
+});
+
+describe("the browser notification opt-in", () => {
+  it("is off until the person ticked the box, and off again when they untick it", () => {
+    const store = memory();
+    expect(readNotifyChoice(store)).toBe(false);
+    expect(readNotifyChoice(null)).toBe(false);
+    writeNotifyChoice(store, true);
+    expect(store.data[NOTIFY_KEY]).toBe("1");
+    expect(readNotifyChoice(store)).toBe(true);
+    writeNotifyChoice(store, false);
+    expect(readNotifyChoice(store)).toBe(false);
   });
 });

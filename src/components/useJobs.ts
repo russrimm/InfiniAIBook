@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { JSONReplyError, readJSONReply } from "@/lib/jsonreply";
 import { jobKey, pollDelay, type JobEntry, type JobsReply } from "@/lib/jobslist";
 import { addKeys, browserStore, dismissedKey, readKeys } from "@/lib/jobsstore";
 
 /** Requests closer together than this are merged into one, so many callers can ask for a refresh. */
 const MIN_GAP_MS = 1500;
+
+/** A background tab is only checked this often, and only while something runs. */
+const HIDDEN_POLL_MS = 15_000;
+
+/** How long Retry waits for a start-up failure before treating a long job as started. */
+const STARTED_AFTER_MS = 2000;
 
 /** What changes when a job moves: used to ease the polling off while nothing does. */
 const signature = (jobs: JobEntry[]): string =>
@@ -18,16 +25,18 @@ const cancelUrl = (job: JobEntry): string =>
  * The notebook's jobs, kept fresh without wasting requests.
  *
  * The list is read from one small endpoint. While something runs it is checked
- * every three seconds, easing off to ten while nothing changes; when nothing
- * runs it is not polled at all, and a hidden tab waits until it is shown
- * again. Anything that starts or finishes a build asks for a refresh instead
- * of polling on its own, so cards that already poll their own artifact are not
- * duplicated.
+ * every three seconds, easing off to ten while nothing changes, and every 15
+ * seconds in a background tab (so the tab title and browser notifications still
+ * report a finish); when nothing runs it is not polled at all. Anything that
+ * starts or finishes a build asks for a refresh instead of polling on its own,
+ * so cards that already poll their own artifact are not duplicated.
  */
 export function useJobs(notebookId: string) {
   const [reply, setReply] = useState<JobsReply | null>(null);
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const [cancelErrors, setCancelErrors] = useState<Readonly<Record<string, string>>>({});
+  const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
+  const [retryErrors, setRetryErrors] = useState<Readonly<Record<string, string>>>({});
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
 
   const skew = useRef(0);
@@ -44,8 +53,9 @@ export function useJobs(notebookId: string) {
   const scheduleNext = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = undefined;
-    if (!alive.current || !running.current || document.hidden) return;
-    timer.current = setTimeout(() => void fetchNow.current(), pollDelay(attempt.current));
+    if (!alive.current || !running.current) return;
+    const wait = document.hidden ? Math.max(HIDDEN_POLL_MS, pollDelay(attempt.current)) : pollDelay(attempt.current);
+    timer.current = setTimeout(() => void fetchNow.current(), wait);
   }, []);
 
   // Held in a ref so the timers and listeners below always call the latest one.
@@ -140,6 +150,77 @@ export function useJobs(notebookId: string) {
     }
   }, []);
 
+  /**
+   * Run a failed or interrupted job again from what its item saved: a
+   * whiteboard or motion video renders its saved script, an audio overview
+   * narrates its saved script, and a clip set makes the clips that did not
+   * finish as a new set. (Jobs whose `retry` is "open" are opened by the caller.)
+   * Returns once the job has started or failed to start; a long narration is
+   * not waited for.
+   */
+  const retry = useCallback(async (job: JobEntry) => {
+    setRetrying((prev) => new Set(prev).add(job.id));
+    setRetryErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== job.id)));
+    const stop = (message?: string) => {
+      setRetrying((prev) => new Set([...prev].filter((id) => id !== job.id)));
+      if (message) setRetryErrors((prev) => ({ ...prev, [job.id]: message }));
+    };
+    const failure = (e: unknown) => (e instanceof Error ? e.message : "Could not start that again. Open it and try from there.");
+    try {
+      if (job.kind === "video" || job.kind === "motion") {
+        await readJSONReply(await fetch(`/api/video/${job.id}/render`, { method: "POST" }), "Could not start that again.");
+      } else if (job.kind === "podcast") {
+        // Narration runs for minutes inside this request: wait only long enough to learn it did not start.
+        const narrating = fetch(`/api/podcast/${job.id}/narrate`, { method: "POST" })
+          .then((res) => readJSONReply(res, "Narration failed."))
+          .then(() => undefined, (e: unknown) => (e instanceof JSONReplyError && e.code === "cancelled" ? undefined : failure(e)));
+        const early = await Promise.race([narrating, new Promise<"started">((r) => setTimeout(() => r("started"), STARTED_AFTER_MS))]);
+        if (early !== "started") {
+          if (early) throw new Error(early);
+        } else {
+          void narrating.then((late) => {
+            if (late) setRetryErrors((prev) => ({ ...prev, [job.id]: late }));
+            void fetchNow.current();
+          });
+        }
+      } else if (job.kind === "clip") {
+        const res = await fetch(`/api/artifacts/${job.id}`);
+        if (!res.ok) throw new Error("Could not read that clip set. Open it and try from there.");
+        const art = (await res.json()) as {
+          notebookId: string;
+          title?: string;
+          content: {
+            sourceIds?: string[];
+            options?: { aspect?: string; duration?: number; resolution?: string; variants?: number };
+            clips?: { prompt: string; status: string }[];
+          };
+        };
+        const clips = art.content.clips ?? [];
+        const missing = clips.filter((c) => c.status !== "completed");
+        const prompts = [...new Set((missing.length ? missing : clips).map((c) => c.prompt))];
+        await readJSONReply(
+          await fetch("/api/videoclip", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              notebookId: art.notebookId,
+              sourceIds: art.content.sourceIds,
+              prompts,
+              ...art.content.options,
+              ...(art.title ? { title: art.title } : {}),
+            }),
+          }),
+          "Could not start the clips again.",
+        );
+      }
+      stop();
+    } catch (e) {
+      stop(failure(e));
+    } finally {
+      void fetchNow.current();
+    }
+  }, []);
+
   const dismiss = useCallback(
     (entries: JobEntry[]) => {
       const keys = entries.filter((j) => j.state !== "running").map(jobKey);
@@ -162,8 +243,11 @@ export function useJobs(notebookId: string) {
     now,
     refresh,
     cancel,
+    retry,
     dismiss,
     cancelling,
     cancelErrors,
+    retrying,
+    retryErrors,
   };
 }

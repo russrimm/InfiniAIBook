@@ -43,16 +43,22 @@ function JobRow({
   now,
   cancelling,
   cancelError,
+  retrying,
+  retryError,
   onOpen,
   onCancel,
+  onRetry,
   onDismiss,
 }: {
   job: JobEntry;
   now: number;
   cancelling: boolean;
   cancelError?: string;
+  retrying: boolean;
+  retryError?: string;
   onOpen: (job: JobEntry) => void;
   onCancel: (job: JobEntry) => void;
+  onRetry: (job: JobEntry) => void;
   onDismiss: (job: JobEntry) => void;
 }) {
   const label = studioLabel(job.kind);
@@ -106,11 +112,28 @@ function JobRow({
       )}
 
       {!running && job.message && <p className={`mt-3 text-[11px] leading-snug ${MESSAGE[job.state]}`}>{job.message}</p>}
+      {job.retry && (
+        <p className="mt-1 text-[11px] text-[var(--muted)]">
+          {job.retry === "again" ? "Retry runs it again with the same settings." : "Retry opens it, where you can start it again."}
+        </p>
+      )}
       {cancelError && <p className="mt-2 text-[11px] text-amber-100">{cancelError}</p>}
+      {retryError && <p className="mt-2 text-[11px] text-red-300">{retryError}</p>}
 
       <p className="mt-2 text-[11px] text-[var(--muted)]">{timing}</p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {job.retry && (
+          <button
+            type="button"
+            className={`${buttonClass} btn-primary`}
+            aria-label={retrying ? `Retrying ${job.title}` : `Retry ${job.title}`}
+            disabled={retrying}
+            onClick={() => onRetry(job)}
+          >
+            {retrying ? "Retrying…" : "Retry"}
+          </button>
+        )}
         <button
           type="button"
           className={`${buttonClass} ${job.state === "done" ? "btn-primary" : ""}`}
@@ -149,9 +172,13 @@ export default function JobsPanel({
   now,
   cancelling,
   cancelErrors,
+  retrying,
+  retryErrors,
+  notify,
   onClose,
   onOpen,
   onCancel,
+  onRetry,
   onDismiss,
 }: {
   jobs: JobEntry[];
@@ -161,12 +188,18 @@ export default function JobsPanel({
   now: () => number;
   cancelling: ReadonlySet<string>;
   cancelErrors: Readonly<Record<string, string>>;
+  retrying: ReadonlySet<string>;
+  retryErrors: Readonly<Record<string, string>>;
+  /** The opt-in for browser notifications. */
+  notify: { supported: boolean; on: boolean; message: string | null; change: (on: boolean) => Promise<void> };
   onClose: () => void;
   onOpen: (job: JobEntry) => void;
   onCancel: (job: JobEntry) => void;
+  onRetry: (job: JobEntry) => void;
   onDismiss: (jobs: JobEntry[]) => void;
 }) {
   const titleId = useId();
+  const notifyHelpId = useId();
   const { dialogRef, backdropProps } = useDialog(onClose);
   const running = jobs.filter((j) => j.state === "running");
   const finished = jobs.filter((j) => j.state !== "running");
@@ -253,8 +286,11 @@ export default function JobsPanel({
                   now={nowMs}
                   cancelling={cancelling.has(job.id)}
                   cancelError={cancelErrors[job.id]}
+                  retrying={retrying.has(job.id)}
+                  retryError={retryErrors[job.id]}
                   onOpen={onOpen}
                   onCancel={onCancel}
+                  onRetry={onRetry}
                   onDismiss={(j) => onDismiss([j])}
                 />
               ))}
@@ -262,8 +298,33 @@ export default function JobsPanel({
           )}
         </div>
 
-        <footer className="border-t border-[var(--border)] px-5 py-3 text-[11px] text-[var(--muted)]">
-          Closing this panel does not stop anything. Use Cancel on a running job to stop it.
+        <footer className="space-y-2 border-t border-[var(--border)] px-5 py-3 text-[11px] text-[var(--muted)]">
+          <div>
+            <label className="flex items-start gap-2 text-[var(--fg)]">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)] max-md:mt-0 max-md:h-5 max-md:w-5"
+                checked={notify.on}
+                disabled={!notify.supported}
+                aria-describedby={notifyHelpId}
+                onChange={(e) => void notify.change(e.target.checked)}
+              />
+              <span className="text-[13px]">Notify me when jobs finish</span>
+            </label>
+            <p id={notifyHelpId} className="mt-0.5 pl-6 max-md:pl-7">
+              {notify.supported
+                ? "Shows a browser notification when a job ends while this tab is in the background. It names only the format and the title."
+                : "This browser does not support notifications."}
+            </p>
+            {notify.message && (
+              <p role="status" className="mt-1 pl-6 text-amber-100 max-md:pl-7">
+                {notify.message}
+              </p>
+            )}
+          </div>
+          <p>
+            Closing this panel does not stop anything. Use Cancel on a running job to stop it. Retry runs a job again, and the work that is redone is billed again.
+          </p>
         </footer>
         <p role="status" className="sr-only">
           {spoken}
