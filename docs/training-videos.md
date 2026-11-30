@@ -391,7 +391,11 @@ style either way, with no added animation.
 two public "What's new in Copilot Studio" pages, using the Short length and Lisa
 (casual) with the Ava voice.
 
-![Finished training video playing above the editable transcript, with presenter settings and a Render again button](screenshots/training-editor.png)
+The script editor, shown here on the fictional community-garden notebook used in
+the [screenshot tour](screenshots.md): presenter settings above the editable
+transcript, then **Render video**.
+
+![Training video script editor with presenter settings above the editable transcript and a Render video button](screenshots/training-editor.png)
 
 ## Measured
 

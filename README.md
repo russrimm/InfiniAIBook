@@ -27,7 +27,7 @@ Inspired by [open-notebook](https://github.com/lfnovo/open-notebook).
 > by default; set a password before using `npm run dev:lan`, or put it behind an
 > authenticating proxy — see [SECURITY.md](SECURITY.md).
 
-![InfiniAIBook workspace with four selected sources, a chat session picker, a cited chat answer and Studio generation tools including a multi-speaker audio overview](docs/screenshots/workspace.png)
+![InfiniAIBook workspace with the Sources panel filtered by tag, a cited answer with Copy, Regenerate and Save to notes actions and follow-up questions, and the grouped Studio panel](docs/screenshots/workspace.png)
 
 More in the [screenshot tour](docs/screenshots.md).
 
@@ -79,6 +79,16 @@ password protection and reaching it from other devices are in
 - **Easy to run and to trust**: `npm run doctor`, a **Status** page, one-ZIP
   backup and restore, and localhost-only by default. [Security](#security-at-a-glance)
 
+| Your notebooks | A cited passage | The Library |
+|---|---|---|
+| ![Home page listing nine notebooks as cards, with a search box and a sort menu](docs/screenshots/home-notebooks.png) | ![Source reader opened from a citation, with the cited passage highlighted](docs/screenshots/citation-source-passage.png) | ![Studio Library filtered to three infographics, each labeled with its style](docs/screenshots/studio-library.png) |
+| Search, sort, rename and duplicate | Click a citation to read the passage | Filter and sort what you made |
+
+| Jobs | Command palette | On a phone |
+|---|---|---|
+| ![Jobs panel with one video clip running and one finished](docs/screenshots/jobs-panel.png) | ![Command palette listing actions with their shortcut keys](docs/screenshots/command-palette.png) | ![Phone-sized workspace with a compact header, tabs and a cited answer](docs/screenshots/mobile-workspace.png) |
+| What is running and what finished | Ctrl/Cmd+K, then type | A compact header and a More menu |
+
 ## Sample videos
 
 ### Sample: an avatar training video
@@ -95,9 +105,9 @@ Studio" pages. It rendered in about four and a half minutes.
 
 https://github.com/user-attachments/assets/7651fdca-42dd-45e4-8e56-f56f07c3b6d9
 
-| Pick a presenter, voice, length and background | Review the script, render, and play or download the MP4 |
+| Pick a presenter, voice, length, style and look | Review and edit the script, then render and play or download the MP4 |
 |---|---|
-| ![Training video card in the Studio panel with trainer, voice, length and background choices](docs/screenshots/training-card.png) | ![Finished training video playing above the editable transcript, with presenter settings and a Render again button](docs/screenshots/training-editor.png) |
+| ![Training video card in the Studio panel with trainer, voice, length, style, look, music and watermark choices](docs/screenshots/training-card.png) | ![Training video script editor with presenter settings above the editable transcript and a Render video button](docs/screenshots/training-editor.png) |
 
 How it works, setup and costs: [Training videos](docs/training-videos.md).
 
@@ -232,6 +242,7 @@ See the [full feature list](docs/features.md) for details.
 Every example below, except the training video, was generated from the same
 fictional notebook: four sources about a community-garden pilot (a project
 brief, a planting and water plan, volunteer workshop notes and a resident
+survey; the [screenshot tour](docs/screenshots.md) adds a budget and a site
 survey). The numbered badges are citations; hover or click one to see the
 passage it came from.
 
@@ -388,7 +399,8 @@ npm run build           # production build
 
 CI runs these on every pull request (unit tests on Node 22 and 24, the browser
 tests as six parallel shards), plus a Docker build, a dependency audit, CodeQL and
-a Bicep check.
+a Bicep check. When the UI changes, retake the screenshots with
+`npm run screenshots`; see [CONTRIBUTING.md](CONTRIBUTING.md#screenshots).
 
 ## License
 
