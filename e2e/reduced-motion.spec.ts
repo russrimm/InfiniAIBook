@@ -55,18 +55,36 @@ async function recordScrolls(page: Page) {
   });
 }
 
-/** Computed animation facts for an element, including whether it moves. */
+/**
+ * Computed animation facts for an element, including whether it moves. Whether
+ * it moves is read from the keyframes its `animation-name` points to, not from
+ * `getAnimations()`: that lists only animations still running, so a short one
+ * that had already finished by the time the page was asked (a slow runner) read
+ * as "does not move".
+ */
 async function motionOf(locator: Locator) {
   return locator.evaluate((el) => {
     const cs = getComputedStyle(el);
-    const keyframes = el
-      .getAnimations()
-      .flatMap((a) => (a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : []));
+    const names = cs.animationName.split(",").map((n) => n.trim());
+    const rules: CSSKeyframesRule[] = [];
+    const collect = (list: CSSRuleList) => {
+      for (const rule of Array.from(list)) {
+        if (rule instanceof CSSKeyframesRule) {
+          if (names.includes(rule.name)) rules.push(rule);
+        } else if ("cssRules" in rule) {
+          collect((rule as CSSGroupingRule).cssRules);
+        }
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) collect(sheet.cssRules);
+    const spatial = ["transform", "translate", "rotate", "scale"];
     return {
       animationName: cs.animationName,
       transform: cs.transform,
       opacity: Number(cs.opacity),
-      movesSpatially: keyframes.some((k) => "transform" in k || "translate" in k || "rotate" in k || "scale" in k),
+      movesSpatially: rules.some((rule) =>
+        Array.from(rule.cssRules).some((k) => spatial.some((p) => (k as CSSKeyframeRule).style.getPropertyValue(p) !== "")),
+      ),
     };
   });
 }
@@ -99,6 +117,8 @@ async function openStepper(page: Page) {
   await expect(page.getByRole("list", { name: "Getting started" })).toBeVisible();
 
   const card = page.locator(".step-card");
+  // Measure once the entrance has finished, the state a slow runner reaches by itself, so a short animation cannot make this pass or fail by timing.
+  await card.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   const sweep = await card.evaluate((el) => getComputedStyle(el, "::after").animationName);
   return {
     card: { ...(await motionOf(card)), sweep },
