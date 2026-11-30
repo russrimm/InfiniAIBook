@@ -16,14 +16,14 @@ web
 
 ## Product Purpose
 
-InfiniAIBook is a self-hosted research studio. Users upload their own sources, chat with them, and turn them into reports, briefings, PowerPoint decks, infographics, mind maps, quizzes, flashcards, study guides, FAQs, timelines, audio overviews, whiteboard and motion explainer videos, and avatar training videos. Every claim is cited back to the document it came from.
+InfiniAIBook is a self-hosted research studio. Users upload their own sources, chat with them, and turn them into reports, briefings, PowerPoint decks, infographics, mind maps, quizzes, flashcards, study guides, FAQs, timelines, audio overviews, whiteboard and motion explainer videos, avatar training videos, and short AI video clips. Every claim is cited back to the document it came from.
 
 Success means the user ends up with output they can use or share without re-checking it against the originals: grounded, cited, editable, and exportable (Markdown, PPTX, MP3, MP4, PNG, Anki/Quizlet CSV).
 
 ## Positioning
 
 - **Grounded only in the sources you select.** Chat and Studio refuse to answer when no source is selected. They don't fall back to the model's general knowledge or to all sources. Citations resolve to the source title, part, and raw excerpt.
-- **Self-hosted and provider-agnostic.** All data lives under `.data/` on the user's machine. The app runs against Azure OpenAI, about a dozen named providers, or any OpenAI-compatible endpoint, including fully local models (Ollama, llama.cpp, LM Studio).
+- **Self-hosted and provider-agnostic.** All data lives under `.data/` on the user's machine. The app runs against Azure OpenAI, ten named providers, or any OpenAI-compatible endpoint, including fully local models (Ollama, llama.cpp, LM Studio).
 - **A script you review before anything is rendered.** Audio and all video formats stop at an editable script, with narration instructions and word replacements, before narration or rendering begins.
 - Inspired by open-notebook, and offered as a self-hosted alternative to hosted notebook research tools _(inferred)_.
 
@@ -31,18 +31,18 @@ Success means the user ends up with output they can use or share without re-chec
 
 - Runs locally (`npm run dev`, Docker) and listens on localhost by default. LAN use requires `INFINIAIBOOK_PASSWORD` or an authenticating proxy.
 - Workspace structure: notebook list → notebook workspace (Sources, Chat, Studio, Notes panels) → cross-notebook Search/Ask.
-- Long-running jobs (ingesting sources, rendering audio and video) run in the background while the user keeps working.
+- Long-running jobs (ingesting sources, rendering audio and video, generating clips) run in the background while the user keeps working. A Jobs panel lists them, and the Status page shows what is set up.
 - Live discussions are realtime voice conversations with interruption. The screen helper coaches the user through another app's shared window.
 - Users typically work in long sessions alongside other tools, such as docs, PowerPoint, and LMS or Anki imports _(inferred)_.
 
 ## Capabilities and Constraints
 
-- Stack: Next.js 15, TypeScript, Tailwind, SQLite (`node:sqlite`), and Node 22.13+.
+- Stack: Next.js 16, TypeScript, Tailwind, SQLite (`node:sqlite`), and Node 22.13+ (CI runs 22 and 24).
 - Only a chat model is required. The embedding, image, vision, transcription, and Azure Speech models each switch on extra features, and the UI must degrade gracefully when one is missing. For example, retrieval falls back to keyword search alone.
 - Studio output is structured JSON, validated and normalized, so a malformed model response can never break the UI.
-- Sources: PDF, DOCX, PPTX, TXT, MD, CSV, JSON, HTML, images, audio/video, ZIP archives (supported files inside are imported), pasted text, URLs, YouTube, RSS/Atom, web discovery, and an in-app browser. Linked sources are re-checked for changes.
-- Infographics come in 20 named styles. Videos render to MP4 and can take minutes.
-- Terminology: _notebook_, _source_, _Studio_, _artifact_, _transformation_, _note_, _session_, _audio overview_, _whiteboard video_, _motion explainer_, _training video_, _live discussion_, _screen helper_.
+- Sources: PDF, DOCX, PPTX, EPUB, TXT, MD, CSV, JSON, HTML, images, audio/video, ZIP archives (supported files inside are imported), pasted text, URLs, Google Docs links, YouTube, RSS/Atom, Microsoft Learn pages, web discovery, and an in-app browser. Linked sources are re-checked for changes.
+- Infographics come in 33 named styles. Videos render to MP4 and can take minutes.
+- Terminology: _notebook_, _source_, _Studio_, _artifact_, _transformation_, _note_, _session_, _audio overview_, _whiteboard video_, _motion explainer_, _training video_, _video clip_, _live discussion_, _screen helper_.
 - Undecided: whether multi-user or hosted use is ever in scope. The current design is explicitly single-user.
 
 ## Brand Commitments

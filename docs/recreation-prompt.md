@@ -21,7 +21,7 @@ passages it came from as numbered markers such as [1] [2]. Hovering or clicking 
 citation shows the exact passage.
 
 Requirements
-- Stack: Next.js 15 (App Router), TypeScript, Tailwind CSS, and SQLite through
+- Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS, and SQLite through
   Node's built-in `node:sqlite` (Node 22.13+), so nothing needs compiling.
 - Storage: all data lives under `.data/` (database, uploads, audio, images,
   video), or under `DATA_DIR` when it is set.
