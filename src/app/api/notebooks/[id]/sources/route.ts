@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { after, NextResponse } from "next/server";
-import { db, floatsToBlob, transaction } from "@/lib/db";
+import { db, transaction } from "@/lib/db";
+import { insertSourceWithChunks } from "@/lib/sourcestore";
 import { ok, fail, readBody } from "@/lib/http";
 import { chunkText, extractFromFile, extractFromUrl, extractFromZip, isZipUpload } from "@/lib/ingest";
 import { fetchYouTubeTranscript, isYouTubeUrl } from "@/lib/youtube";
@@ -75,36 +76,13 @@ async function ingestOne(
     warnings.push(`Semantic search is disabled — ${detail}`);
   }
 
-  const sourceId = nanoid(12);
-  const insert = db.prepare(
-    `INSERT INTO chunks (id, source_id, notebook_id, idx, text, embedding, embed_model, embed_dims)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  );
   // One transaction: one disk sync instead of one per chunk, and the source
   // never exists without its chunks.
-  transaction(() => {
+  const sourceId = transaction(() => {
     if (deduplicateUrl && url && alreadyImported(notebookId, url)) {
       throw new Error("That Microsoft Learn page is already in this notebook.");
     }
-    db.prepare(
-      `INSERT INTO sources (id, notebook_id, title, kind, url, text, chars, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(sourceId, notebookId, title, kind, url, text, text.length, Date.now());
-    chunks.forEach((c, i) => {
-      const vec = vectors?.[i];
-      insert.run(
-        nanoid(12),
-        sourceId,
-        notebookId,
-        i,
-        c,
-        vec ? floatsToBlob(vec) : null,
-        // Stamped so retrieval can tell whether a stored vector is comparable
-        // with the current model's output.
-        vec ? model : null,
-        vec ? vec.length : null
-      );
-    });
+    return insertSourceWithChunks({ notebookId, title, kind, url, text, chunks, vectors, model });
   });
 
   // The summary is a nicety; the source is usable without it, so it is not
