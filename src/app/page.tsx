@@ -13,6 +13,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useDeferredDelete } from "@/components/UndoToast";
 import NotebookList from "@/components/NotebookList";
+import { useServerStatus } from "@/components/ServerStatus";
 
 export default function Home() {
   const router = useRouter();
@@ -53,6 +54,12 @@ export default function Home() {
       .then((j: { auth?: boolean }) => setAuthOn(!!j.auth))
       .catch(() => {});
   }, []);
+
+  // A server that came back has the same notebooks; show them without a manual retry.
+  const { reconnects } = useServerStatus();
+  useEffect(() => {
+    if (reconnects > 0) void load();
+  }, [reconnects]);
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
