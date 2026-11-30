@@ -446,6 +446,8 @@ Then start it with `npm run dev`.
 
 ## Troubleshooting
 
+Open **Status** in the home page header first: it checks the model connection, the optional models, Python and ffmpeg and your disk, and says how to fix each problem (see [Status](status.md)).
+
 | What you see | What to do |
 |---|---|
 | `'node' is not recognized` or `command not found: node` | Node.js isn't installed, or the terminal was open during installation. Install it (step 3) and open a new terminal. |
