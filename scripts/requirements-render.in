@@ -8,4 +8,4 @@
 # 12 base ships Python 3.11.
 numpy>=2.4,<2.5
 pillow>=13,<14
-imageio-ffmpeg>=0.8,<0.9
+imageio-ffmpeg>=0.8.2,<0.9
